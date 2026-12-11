@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Rss, Search, SlidersHorizontal } from "lucide-react";
 import { JobList } from "@/components/jobs/job-list";
 import { PreferencesPanel } from "@/components/jobs/preferences-panel";
 import { SourcesPanel } from "@/components/jobs/sources-panel";
+
+import { api } from "@/lib/api";
+import type { FetchResult } from "@/lib/jobs";
 
 type Tab = "jobs" | "sources" | "preferences";
 
@@ -18,7 +21,48 @@ export function JobsWorkspace() {
   const [tab, setTab] = useState<Tab>("jobs");
   // Bumped whenever sources or preferences change so the job list reloads.
   const [version, setVersion] = useState(0);
-  const changed = () => setVersion((v) => v + 1);
+  const changed = useCallback(() => setVersion((v) => v + 1), []);
+  const [checkFailed, setCheckFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let checking = false;
+    async function check() {
+      if (checking || controller.signal.aborted) return;
+      clearTimeout(timer);
+      checking = true;
+      try {
+        if (!document.hidden) {
+          const results = await api<FetchResult[]>("/jobs/live", {
+            method: "POST",
+            signal: controller.signal,
+          });
+          if (!controller.signal.aborted) {
+            setCheckFailed(false);
+            if (results.some((result) => result.fetched || result.source.last_fetched_at)) {
+              changed();
+            }
+          }
+        }
+      } catch {
+        if (!controller.signal.aborted) setCheckFailed(true);
+      } finally {
+        checking = false;
+        if (!controller.signal.aborted) timer = setTimeout(check, 60_000);
+      }
+    }
+    const onVisible = () => {
+      if (!document.hidden) void check();
+    };
+    timer = setTimeout(check, 0);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [changed]);
 
   return (
     <div className="space-y-4">
@@ -40,11 +84,16 @@ export function JobsWorkspace() {
         ))}
       </div>
 
+      {checkFailed && (
+        <p role="status" className="text-sm text-amber-700">
+          Board checks are temporarily unavailable. They will retry while this page is open.
+        </p>
+      )}
       <div role="tabpanel" hidden={tab !== "jobs"}>
-        <JobList version={version} onAddSources={() => setTab("sources")} />
+        <JobList active={tab === "jobs"} version={version} onAddSources={() => setTab("sources")} />
       </div>
       <div role="tabpanel" hidden={tab !== "sources"}>
-        <SourcesPanel onChanged={changed} />
+        <SourcesPanel version={version} onChanged={changed} />
       </div>
       <div role="tabpanel" hidden={tab !== "preferences"}>
         <PreferencesPanel onChanged={changed} />

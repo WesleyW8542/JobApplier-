@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Practice copy · Greenhouse application</title>
+<!--
+  A local copy of a Greenhouse job-board application form, built from the public page
+  structure (labels with for=, React-select style comboboxes, hidden file inputs).
+  It runs entirely in the browser: submitting shows a confirmation and sends nothing.
+-->
+<style>
+  body { font: 15px system-ui, sans-serif; color: #1f2937; margin: 0; background: #f8fafc; }
+  .banner { background: #fef3c7; color: #92400e; padding: 8px 16px; font-size: 13px; }
+  main { max-width: 720px; margin: 24px auto; background: #fff; padding: 24px 32px; border-radius: 12px; }
+  .input-wrapper, .select__container, .file-upload { margin: 14px 0; position: relative; }
+  .label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .input { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  .select__input { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  .select__menu { position: absolute; z-index: 5; left: 0; right: 0; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; max-height: 220px; overflow: auto; }
+  .select__option { padding: 6px 10px; cursor: pointer; }
+  .select__option:hover { background: #e0f2fe; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .requiredInput { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  .error { color: #b91c1c; font-size: 13px; }
+  .btn { padding: 8px 16px; border-radius: 999px; border: 1px solid #0f172a; background: #0f172a; color: #fff; }
+  .btn--secondary { background: #fff; color: #0f172a; }
+  h2 { font-size: 16px; margin-top: 28px; }
+</style>
+<div class="banner">Practice copy of a Greenhouse application form. Nothing here is sent to an employer.</div>
+<main>
+  <h1>Software Engineering Intern</h1>
+  <p>Example Labs · Remote (US). Applications received after the deadline are reviewed as space allows.</p>
+  <form id="application-form" novalidate>
+    <div class="input-wrapper"><label id="first_name-label" for="first_name" class="label">First Name<span aria-hidden="true">*</span></label>
+      <input id="first_name" class="input" type="text" aria-required="true" aria-label="First Name"></div>
+    <div class="input-wrapper"><label id="last_name-label" for="last_name" class="label">Last Name<span aria-hidden="true">*</span></label>
+      <input id="last_name" class="input" type="text" aria-required="true" aria-label="Last Name"></div>
+    <div class="input-wrapper"><label id="preferred_name-label" for="preferred_name" class="label">Preferred First Name</label>
+      <input id="preferred_name" class="input" type="text" aria-required="false" aria-label="Preferred First Name"></div>
+    <div class="input-wrapper"><label id="email-label" for="email" class="label">Email<span aria-hidden="true">*</span></label>
+      <input id="email" class="input" type="text" aria-required="true" aria-label="Email"></div>
+    <div class="select__container" data-options="United States|Canada|United Kingdom|India|Germany|Mexico">
+      <label id="country-label" for="country" class="label select__label">Country<span aria-hidden="true">*</span></label>
+      <input id="country" class="select__input" type="text" role="combobox" aria-labelledby="country-label" aria-required="true" aria-expanded="false" aria-haspopup="true" autocomplete="off">
+      <input class="requiredInput" tabindex="-1" required></div>
+    <div class="input-wrapper"><label id="phone-label" for="phone" class="label">Phone<span aria-hidden="true">*</span></label>
+      <input id="phone" class="input" type="tel" aria-required="true" aria-label="Phone"></div>
+    <div class="select__container" data-search="location">
+      <label id="candidate-location-label" for="candidate-location" class="label select__label">Location (City)<span aria-hidden="true">*</span></label>
+      <input id="candidate-location" class="select__input" type="text" role="combobox" aria-labelledby="candidate-location-label" aria-required="true" aria-expanded="false" aria-haspopup="true" autocomplete="off">
+      <input class="requiredInput" tabindex="-1" required></div>
+    <div class="file-upload" data-required="true">
+      <div id="upload-label-resume" class="label">Resume/CV<span aria-hidden="true">*</span></div>
+      <button type="button" class="btn btn--secondary" onclick="document.getElementById('resume').click()">Attach</button>
+      <label class="visually-hidden" for="resume">Attach</label>
+      <input id="resume" class="visually-hidden" type="file" accept=".pdf,.doc,.docx,.txt,.rtf" aria-labelledby="upload-label-resume" aria-required="true">
+      <span class="file-name"></span></div>
+    <div class="file-upload">
+      <div id="upload-label-cover_letter" class="label">Cover Letter</div>
+      <button type="button" class="btn btn--secondary">Attach</button>
+      <label class="visually-hidden" for="cover_letter">Attach</label>
+      <input id="cover_letter" class="visually-hidden" type="file" aria-labelledby="upload-label-cover_letter"></div>
+    <div class="input-wrapper"><label id="question_101-label" for="question_101" class="label">LinkedIn Profile</label>
+      <textarea id="question_101" class="input" aria-label="LinkedIn Profile" aria-required="false"></textarea></div>
+    <div class="input-wrapper"><label id="question_102-label" for="question_102" class="label">Website</label>
+      <input id="question_102" class="input" type="text" aria-label="Website" aria-required="false"></div>
+    <div class="select__container" data-options="Yes|No">
+      <label id="question_103-label" for="question_103" class="label select__label">Are you legally authorized to work in the United States?<span aria-hidden="true">*</span></label>
+      <input id="question_103" class="select__input" type="text" role="combobox" aria-labelledby="question_103-label" aria-required="true" autocomplete="off">
+      <input class="requiredInput" tabindex="-1" required></div>
+    <div class="select__container" data-options="Yes|No">
+      <label id="question_104-label" for="question_104" class="label select__label">Will you, now or in the future, require sponsorship for employment visa status (e.g. H-1B)?<span aria-hidden="true">*</span></label>
+      <input id="question_104" class="select__input" type="text" role="combobox" aria-labelledby="question_104-label" aria-required="true" autocomplete="off">
+      <input class="requiredInput" tabindex="-1" required></div>
+    <div class="select__container" data-options="Yes|No">
+      <label id="question_105-label" for="question_105" class="label select__label">Are you at least 18 years old?<span aria-hidden="true">*</span></label>
+      <input id="question_105" class="select__input" type="text" role="combobox" aria-labelledby="question_105-label" aria-required="true" autocomplete="off">
+      <input class="requiredInput" tabindex="-1" required></div>
+
+    <h2>Voluntary Self-Identification</h2>
+    <div class="select__container" data-options="Male|Female|Decline To Self Identify">
+      <label id="gender-label" for="gender" class="label select__label">Gender</label>
+      <input id="gender" class="select__input" type="text" role="combobox" aria-labelledby="gender-label" aria-required="false" autocomplete="off"></div>
+    <div class="select__container" data-options="Yes|No|Decline To Self Identify">
+      <label id="hispanic_ethnicity-label" for="hispanic_ethnicity" class="label select__label">Are you Hispanic/Latino?</label>
+      <input id="hispanic_ethnicity" class="select__input" type="text" role="combobox" aria-labelledby="hispanic_ethnicity-label" aria-required="false" autocomplete="off"></div>
+    <div class="select__container" data-options="I am a protected veteran|I am not a protected veteran|I don't wish to answer">
+      <label id="veteran_status-label" for="veteran_status" class="label select__label">Veteran Status</label>
+      <input id="veteran_status" class="select__input" type="text" role="combobox" aria-labelledby="veteran_status-label" aria-required="false" autocomplete="off"></div>
+
+    <div class="application--submit"><button type="submit" class="btn">Submit application</button></div>
+  </form>
+</main>
+<script>
+  // React-select style comboboxes: click opens a menu of role=option; typing filters it.
+  const close = () => document.querySelectorAll(".select__menu").forEach((m) => m.remove());
+  for (const box of document.querySelectorAll(".select__container")) {
+    const input = box.querySelector("[role=combobox]");
+    const shim = box.querySelector(".requiredInput");
+    const fixed = box.dataset.options ? box.dataset.options.split("|") : null;
+    const choices = () => {
+      const typed = input.value.trim();
+      if (fixed) return fixed.filter((o) => !typed || o.toLowerCase().includes(typed.toLowerCase()));
+      return typed.length >= 2 ? [`${typed}, United States`, `${typed} (all areas)`] : [];
+    };
+    const open = () => {
+      close();
+      const options = choices();
+      if (!options.length) return;
+      const menu = document.createElement("div");
+      menu.className = "select__menu";
+      menu.setAttribute("role", "listbox");
+      for (const text of options) {
+        const option = document.createElement("div");
+        option.className = "select__option";
+        option.setAttribute("role", "option");
+        option.textContent = text;
+        option.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          input.value = text;
+          input.dataset.selected = text;
+          if (shim) shim.value = text;
+          close();
+        });
+        menu.appendChild(option);
+      }
+      box.appendChild(menu);
+      input.setAttribute("aria-expanded", "true");
+    };
+    input.addEventListener("click", open);
+    input.addEventListener("input", () => { delete input.dataset.selected; if (shim) shim.value = ""; open(); });
+    input.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
+  }
+  document.getElementById("resume").addEventListener("change", (event) => {
+    document.querySelector(".file-name").textContent = event.target.files[0]?.name || "";
+  });
+  document.getElementById("application-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    document.querySelectorAll(".error").forEach((e) => e.remove());
+    const problems = [];
+    for (const el of document.querySelectorAll('[aria-required="true"]')) {
+      const empty = el.type === "file" ? !el.files.length
+        : el.getAttribute("role") === "combobox" ? !el.dataset.selected : !el.value.trim();
+      if (empty) problems.push(el);
+    }
+    for (const el of problems) {
+      const error = document.createElement("div");
+      error.className = "error";
+      error.textContent = "This field is required.";
+      el.closest(".input-wrapper, .select__container, .file-upload").appendChild(error);
+    }
+    if (problems.length) return;
+    document.querySelector("main").innerHTML =
+      '<div id="application-confirmation"><h1>Thank you for applying.</h1>' +
+      "<p>Your application has been received. (Practice copy: nothing was sent.)</p></div>";
+  });
+</script>
+</html>

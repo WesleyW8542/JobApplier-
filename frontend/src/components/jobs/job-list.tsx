@@ -35,15 +35,15 @@ type Filters = {
 
 const INITIAL: Filters = {
   q: "",
-  days: "",
+  days: "1",
   type: "",
   remote: false,
-  verified: false,
+  verified: true,
   prefs: false,
   closed: false,
   recommended: false,
   saved: false,
-  sort: "score",
+  sort: "recent",
 };
 
 function query(f: Filters, offset: number): string {
@@ -61,10 +61,15 @@ function query(f: Filters, offset: number): string {
   return p.toString();
 }
 
-export function JobList({ version, onAddSources }: { version: number; onAddSources: () => void }) {
+export function JobList({ active, version, onAddSources }: {
+  active: boolean;
+  version: number;
+  onAddSources: () => void;
+}) {
   const [filters, setFilters] = useState<Filters>(INITIAL);
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<JobPage | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   // Bumped after match scores are refreshed, and after any change that affects the list.
@@ -79,21 +84,43 @@ export function JobList({ version, onAddSources }: { version: number; onAddSourc
       .finally(() => setRefreshed((n) => n + 1));
   }, [version]);
 
-  const load = useCallback(async (f: Filters, off: number) => {
+  const load = useCallback(async (f: Filters, off: number, signal: AbortSignal) => {
     try {
-      setPage(await api<JobPage>(`/jobs?${query(f, off)}`));
-      setError(null);
+      const result = await api<JobPage>(`/jobs?${query(f, off)}`, { signal });
+      if (!signal.aborted) {
+        setPage(result);
+        setLastUpdated(new Date());
+        setError(null);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn’t load jobs.");
+      if (!signal.aborted) setError(e instanceof Error ? e.message : "Couldn’t load jobs.");
     }
   }, []);
 
   useEffect(() => {
-    if (refreshed === 0) return; // wait for the first score refresh
-    // Debounced so typing in the search box doesn't send a request per keystroke.
-    const t = setTimeout(() => load(filters, offset), 250);
-    return () => clearTimeout(t);
-  }, [filters, offset, refreshed, load]);
+    if (!active || refreshed === 0) return;
+    const controller = new AbortController();
+    let loading = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      if (loading || controller.signal.aborted) return;
+      clearTimeout(timer);
+      loading = true;
+      if (!document.hidden) await load(filters, offset, controller.signal);
+      loading = false;
+      if (!controller.signal.aborted) timer = setTimeout(refresh, 30_000);
+    }
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    timer = setTimeout(refresh, 250);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [active, filters, offset, refreshed, load]);
 
   async function setState(job: Job, state: MatchSummary["state"]) {
     await api(`/matches/${job.id}/state`, { method: "PUT", body: JSON.stringify({ state }) }).catch((e) =>
@@ -196,6 +223,13 @@ export function JobList({ version, onAddSources }: { version: number; onAddSourc
           {check("closed", "Include closed")}
         </div>
       </div>
+
+      {lastUpdated && (
+        <p className="text-xs text-slate-500">
+          Refreshes every 30 seconds while open · Updated{" "}
+          <time dateTime={lastUpdated.toISOString()}>{lastUpdated.toLocaleTimeString()}</time>
+        </p>
+      )}
 
       {error && <p className="text-sm text-rose-600">{error}</p>}
       {!page && !error && <p className="text-sm text-slate-500">Loading…</p>}

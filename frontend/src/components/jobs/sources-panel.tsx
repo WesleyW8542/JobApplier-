@@ -5,7 +5,19 @@ import { RefreshCw, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { SOURCE_INFO, type FetchResult, type JobSource, type SourceKind } from "@/lib/jobs";
 
-export function SourcesPanel({ onChanged }: { onChanged: () => void }) {
+const TECH_BOARDS = [
+  { company: "Anthropic", kind: "greenhouse", identifier: "anthropic" },
+  { company: "Cloudflare", kind: "greenhouse", identifier: "cloudflare" },
+  { company: "Figma", kind: "greenhouse", identifier: "figma" },
+  { company: "Notion", kind: "ashby", identifier: "notion" },
+  { company: "OpenAI", kind: "ashby", identifier: "openai" },
+  { company: "Ramp", kind: "ashby", identifier: "ramp" },
+  { company: "Stripe", kind: "greenhouse", identifier: "stripe" },
+  { company: "Vercel", kind: "ashby", identifier: "vercel" },
+] as const satisfies readonly { company: string; kind: SourceKind; identifier: string }[];
+
+export function SourcesPanel({ version, onChanged }: { version: number; onChanged: () => void }) {
+  const [boardSearch, setBoardSearch] = useState("");
   const [sources, setSources] = useState<JobSource[] | null>(null);
   const [kind, setKind] = useState<SourceKind>("greenhouse");
   const [identifier, setIdentifier] = useState("");
@@ -23,7 +35,7 @@ export function SourcesPanel({ onChanged }: { onChanged: () => void }) {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
     refresh();
-  }, [refresh]);
+  }, [refresh, version]);
 
   async function run(key: string, action: () => Promise<string | void>) {
     setBusy(key);
@@ -45,18 +57,21 @@ export function SourcesPanel({ onChanged }: { onChanged: () => void }) {
     (r.new_jobs ? ` ${r.new_jobs} new.` : "") +
     (r.closed_jobs ? ` ${r.closed_jobs} no longer listed.` : "");
 
-  function add(e: React.FormEvent) {
-    e.preventDefault();
-    if (!identifier.trim()) return;
+  function follow(boardKind: SourceKind, boardIdentifier: string, clearInput = false) {
     run("add", async () => {
       const source = await api<JobSource>("/jobs/sources", {
         method: "POST",
-        body: JSON.stringify({ kind, identifier }),
+        body: JSON.stringify({ kind: boardKind, identifier: boardIdentifier }),
       });
-      setIdentifier("");
+      if (clearInput) setIdentifier("");
       const result = await api<FetchResult>(`/jobs/sources/${source.id}/fetch`, { method: "POST" });
       return describe(result);
     });
+  }
+
+  function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (identifier.trim()) follow(kind, identifier, true);
   }
 
   const fetchOne = (s: JobSource) =>
@@ -75,8 +90,46 @@ export function SourcesPanel({ onChanged }: { onChanged: () => void }) {
       await api(`/jobs/sources/${s.id}`, { method: "DELETE" });
     });
 
+  const boards = TECH_BOARDS.filter((board) =>
+    board.company.toLowerCase().includes(boardSearch.trim().toLowerCase()),
+  );
+
   return (
     <div className="space-y-6">
+      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-800">Find tech company boards</h2>
+        <input
+          aria-label="Search tech company boards"
+          placeholder="Search by company name"
+          value={boardSearch}
+          onChange={(event) => setBoardSearch(event.target.value)}
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        {boards.length === 0 && (
+          <p className="text-sm text-slate-600">No match in this directory. Add a supported board below.</p>
+        )}
+        <ul className="divide-y divide-slate-100">
+          {boards.map((board) => {
+            const followed = sources?.some((source) =>
+              source.kind === board.kind && source.identifier === board.identifier
+            );
+            return (
+              <li key={board.company} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span>{board.company} <span className="text-xs text-slate-500">· {SOURCE_INFO[board.kind].label}</span></span>
+                <button
+                  type="button"
+                  aria-label={followed ? `Following ${board.company}` : `Follow ${board.company}`}
+                  disabled={!sources || followed || busy !== null}
+                  onClick={() => follow(board.kind, board.identifier)}
+                  className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {followed ? "Following" : "Follow"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       <form onSubmit={add} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-800">Follow a job board</h2>
         <p className="text-sm text-slate-600">

@@ -408,3 +408,17 @@ Greenhouse advertises unauthenticated board reads and requires a Job Board API k
 documented application POSTs. The practice submission flow remains the default until an
 employer-authorized board or sandbox can be used to validate an integration.
 [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html#submit-an-application)
+
+
+### Live updates for followed boards
+
+Use the public employer job postings APIs for the searchable starter directory. Following
+a board is a separate user action. The Jobs page initially shows verified publication
+dates from the past 24 hours. The active list polls the app database every 30 seconds.
+While visible it also requests due board checks once per minute, three boards at a time,
+and refreshes after results come back. Provider checks still share the existing
+ten-minute cooldown across users and worker processes, including after errors.
+A transaction-level advisory lock serializes checks of the same board.
+
+[Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html) ·
+[Ashby public postings API](https://developers.ashbyhq.com/docs/public-job-posting-api)

@@ -152,6 +152,16 @@ user id in the join condition. The frontend calls `POST /api/matches/refresh` be
   - Résumé experience and projects: `documents/entries.py`, with
     `POST /api/documents/{id}/extract` to read a file again.
 
+## Live job discovery
+
+- The Jobs page starts with a rolling 24-hour window, verified dates and newest first.
+  The board directory is in `frontend/src/components/jobs/sources-panel.tsx`.
+- A visible Jobs page checks `POST /api/jobs/live` every minute for up to three enabled
+  followed boards due for a scan. The Jobs list reloads every 30 seconds and immediately
+  after incoming board results. The browser pauses these requests while the tab is hidden.
+- The worker continues scheduled discovery when the page is closed. Both use the same
+  ten-minute board cooldown and PostgreSQL advisory lock. Board feeds can lag publication.
+
 ## Automation readiness and live integration
 
 - Start the worker from backend with `.\.venv\Scripts\python -m app.worker`. Overview shows

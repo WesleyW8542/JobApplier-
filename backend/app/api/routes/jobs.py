@@ -2,8 +2,10 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
+from sqlalchemy import select
 
-from app.api.deps import AuthDep, DbDep
+from app.api.deps import AuthDep, DbDep, SettingsDep
+from app.models.automation import AutomationSettings
 from app.models.jobs import Job, JobSource
 from app.services.discovery import service as discovery
 from app.services.discovery.base import EmploymentType
@@ -126,6 +128,18 @@ async def fetch_my_source(
 async def fetch_all_my_sources(request: Request, ctx: AuthDep, db: DbDep) -> list[FetchResult]:
     sources = [s for s in discovery.list_sources(db, ctx.user.id) if s.enabled]
     return [await _fetch(request, db, s) for s in sources]
+
+
+@router.post("/live", response_model=list[FetchResult])
+async def check_live_sources(
+    request: Request, ctx: AuthDep, db: DbDep, settings: SettingsDep
+) -> list[FetchResult]:
+    paused = db.scalar(
+        select(AutomationSettings.paused).where(AutomationSettings.user_id == ctx.user.id)
+    )
+    if settings.automation_paused or paused:
+        return []
+    return [await _fetch(request, db, source) for source in discovery.due_sources(db, ctx.user.id)]
 
 
 @router.get("/preferences", response_model=PreferencesIO)

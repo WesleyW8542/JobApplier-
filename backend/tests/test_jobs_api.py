@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select, update
@@ -236,3 +236,66 @@ def test_state_locations_match_by_name_or_code(client, boards):
     assert matching(["California", "New York"], False) == {"New York, NY, United States"}
     assert matching(["Texas"], False) == {"Austin, TX"}  # by code
     assert matching(["TX"], True) == {"Austin, TX", "Remote, United States"}
+
+
+def test_live_discovery_only_checks_enabled_owner_boards_when_due(client, app, boards):
+    from tests.conftest import make_client
+
+    assert client.post("/api/jobs/live", headers=H).status_code == 401
+    register(client, "alice@example.com")
+    bob = make_client(app)
+    register(bob, "bob@example.com")
+    greenhouse = add(client, "greenhouse")
+    hidden = add(client, "lever")
+    client.patch(f"/api/jobs/sources/{hidden['id']}", json={"enabled": False}, headers=H)
+    bob_source = add(bob, "ashby")
+
+    results = client.post("/api/jobs/live", headers=H).json()
+    assert [row["source"]["id"] for row in results] == [greenhouse["id"]]
+    assert len(boards.calls) == 1
+    assert client.post("/api/jobs/live", headers=H).json() == []
+    assert [row["source"]["id"] for row in bob.post("/api/jobs/live", headers=H).json()] == [
+        bob_source["id"]
+    ]
+    expire_cooldown(app)
+    client.post("/api/automation/pause", headers=H)
+    assert client.post("/api/jobs/live", headers=H).json() == []
+    assert len(boards.calls) == 2
+    client.post("/api/automation/resume", headers=H)
+    boards.greenhouse_ids = [1, 2, 3]
+    assert client.post("/api/jobs/live", headers=H).json()[0]["new_jobs"] == 1
+    with app.state.sessionmaker() as db:
+        now = datetime.now(UTC)
+        jobs = {job.title: job for job in db.scalars(select(Job))}
+        jobs["Software Engineer Intern"].posted_at = now + timedelta(minutes=5)
+        jobs["Software Engineer Intern 3"].posted_at = now - timedelta(hours=2)
+        db.commit()
+    newest = client.get("/api/jobs?days=1&verified_only=true&sort=recent").json()
+    assert [job["title"] for job in newest["items"]] == ["Software Engineer Intern 3"]
+
+
+def test_live_discovery_shares_rate_limit_cooldown_across_users(client, app):
+    import httpx
+
+    from tests.conftest import make_client
+
+    calls = []
+
+    def rate_limited(request):
+        calls.append(request.url)
+        return httpx.Response(429)
+
+    app.state.discovery_transport = httpx.MockTransport(rate_limited)
+    register(client, "alice@example.com")
+    bob = make_client(app)
+    register(bob, "bob@example.com")
+    add(client, "greenhouse")
+    add(bob, "greenhouse")
+
+    failed = client.post("/api/jobs/live", headers=H).json()[0]
+    shared = bob.post("/api/jobs/live", headers=H).json()[0]
+    assert failed["source"]["last_status"] == shared["source"]["last_status"] == "error"
+    assert shared["fetched"] is False
+    assert "rate limiting" in shared["message"]
+    assert len(calls) == 1
+    assert bob.post("/api/jobs/live", headers=H).json() == []

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Find and follow eight verified tech-company boards from a searchable directory.
+- Open Jobs to a list of verified postings from the last 24 hours, newest first. The
+  visible list refreshes every 30 seconds and the page periodically checks due boards.
+- Share board-check cooldowns across users, including after failed checks. Concurrent
+  scans of the same board reuse its results.
+
 - Show the worker heartbeat and the signed-in user's AI and mailbox configuration on Overview.
 - Restrict automatically prepared applications to eligible jobs with verified posting dates
   within the past 24 hours. Recheck freshness and preferences as queued work runs.

@@ -5,6 +5,7 @@ when one of its source refs belongs to a board the user follows, so following an
 unfollowing boards never touches another user's view.
 """
 
+import hashlib
 import logging
 import re
 import uuid
@@ -162,14 +163,13 @@ def _active_count(db: Session, kind: str, board: str) -> int:
 
 
 def _recent_board_fetch(db: Session, kind: str, board: str, now: datetime) -> JobSource | None:
-    """Any user's successful fetch of this board within the cooldown. Boards are public, so
+    """Any user's latest check of this public board within the cooldown. Boards are public, so
     reusing it saves the job board from duplicate requests."""
     return db.scalar(
         select(JobSource)
         .where(
             JobSource.kind == kind,
             JobSource.identifier == board,
-            JobSource.last_status == "ok",
             JobSource.last_fetched_at > now - COOLDOWN,
         )
         .order_by(JobSource.last_fetched_at.desc())
@@ -177,18 +177,42 @@ def _recent_board_fetch(db: Session, kind: str, board: str, now: datetime) -> Jo
     )
 
 
+def due_sources(db: Session, user_id: uuid.UUID, *, limit: int = 3) -> list[JobSource]:
+    return list(
+        db.scalars(
+            select(JobSource)
+            .where(
+                JobSource.user_id == user_id,
+                JobSource.enabled.is_(True),
+                or_(
+                    JobSource.last_fetched_at.is_(None),
+                    JobSource.last_fetched_at <= datetime.now(UTC) - COOLDOWN,
+                ),
+            )
+            .order_by(JobSource.last_fetched_at.asc().nulls_first(), JobSource.id)
+            .limit(limit)
+        )
+    )
+
+
 async def fetch_source(
     db: Session, source: JobSource, *, transport: httpx.AsyncBaseTransport | None = None
 ) -> FetchOutcome:
     now = datetime.now(UTC)
+    digest = hashlib.sha256(f"job-board:{source.kind}:{source.identifier}".encode()).digest()
+    lock_id = int.from_bytes(digest[:8], byteorder="big", signed=True)
+    if not db.scalar(select(func.pg_try_advisory_xact_lock(lock_id))):
+        return FetchOutcome(False, "A board check is already running.")
     recent = _recent_board_fetch(db, source.kind, source.identifier, now)
     if recent is not None:
         source.label = source.label or recent.label
-        source.last_status, source.last_error = "ok", None
-        source.last_fetched_at = source.last_fetched_at or recent.last_fetched_at
+        source.last_status, source.last_error = recent.last_status, recent.last_error
+        source.last_fetched_at = recent.last_fetched_at
         source.job_count = _active_count(db, source.kind, source.identifier)
         db.commit()
-        return FetchOutcome(False, "Checked in the last few minutes; showing saved results.")
+        return FetchOutcome(
+            False, source.last_error or "Checked in the last few minutes; showing saved results."
+        )
 
     adapter = ADAPTERS[source.kind](transport=transport)
     try:
@@ -398,7 +422,7 @@ def list_jobs(
             )
         )
     if f.days:
-        clauses.append(Job.posted_at >= now - timedelta(days=f.days))
+        clauses.append(Job.posted_at.between(now - timedelta(days=f.days), now))
     if f.remote:
         clauses.append(Job.remote.is_(True))
     if f.employment_type:

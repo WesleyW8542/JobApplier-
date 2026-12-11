@@ -4,6 +4,14 @@
 implemented; the 16–17 batch is awaiting owner review.
 **Next:** see "Beyond the roadmap" in HANDOFF.md.
 
+## Live job discovery
+
+- Verified eight public Greenhouse and Ashby boards and added a searchable follow directory.
+- Jobs starts with a verified, newest-first feed from the last 24 hours. The active page
+  refreshes automatically and checks due followed boards with a shared cooldown.
+- Recent verified postings appear as the public provider publishes them. Older and
+  undated listings are accessible through the Jobs date filters.
+
 ## Automation readiness
 
 Overview shows the real task queue and account configuration. Scheduled drafting applies
