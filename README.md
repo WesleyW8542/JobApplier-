@@ -68,6 +68,10 @@ content (job posts, emails) is treated as untrusted. CAPTCHA, MFA and anti-bot m
 never bypassed. Secrets are redacted from logs. See [docs/SECURITY.md](docs/SECURITY.md)
 and [docs/PRIVACY.md](docs/PRIVACY.md).
 
+## License
+[MIT](LICENSE) © 2026 WesleyW8542. All runtime dependencies use permissive licenses
+(MIT, BSD, Apache-2.0); see [docs/DECISIONS.md](docs/DECISIONS.md) D14 on avoiding AGPL.
+
 ## Current limitations
 No AI or automation yet (Milestones 4+). Extraction is rule-based (no OCR for scanned PDFs).
 No password reset yet.
