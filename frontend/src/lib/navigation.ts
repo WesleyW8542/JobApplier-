@@ -31,7 +31,7 @@ export const navGroups: NavGroup[] = [
     label: "Workspace",
     items: [
       { href: "/", label: "Overview", icon: LayoutDashboard, milestone: 1, description: "Automation status, activity and what needs your attention." },
-      { href: "/jobs", label: "Job Discovery", icon: Search, milestone: 6, description: "Recently posted jobs from the public job boards you follow." },
+      { href: "/jobs", label: "Job Discovery", icon: Search, milestone: 6, description: "Recently posted jobs from the boards you follow, with explained match scores." },
       { href: "/applications", label: "Applications", icon: BriefcaseBusiness, milestone: 8, description: "Track every application from discovery to offer." },
       { href: "/clarifications", label: "Clarifications", icon: MessageCircleQuestion, milestone: 9, description: "Questions the agent could not answer reliably on its own." },
       { href: "/inbox", label: "Recruitment Inbox", icon: Inbox, milestone: 16, description: "Confirmations, assessments, interviews and deadlines from your email." },

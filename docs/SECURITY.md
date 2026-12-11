@@ -41,6 +41,7 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | CLI sandbox: empty temp cwd, env allowlist (strips API keys and app secrets), prompt via stdin, no tools, no MCP, no session files, hard timeout | ✅ M5 |
 | Fallback consent: off by default; subscription→paid API needs a second explicit opt-in; refusals never fall back | ✅ M5 |
 | Job discovery: fixed-host allowlist (users give a board name, never a URL to fetch), names limited to `[A-Za-z0-9._-]`, no redirects, response size caps, timeouts, generic User-Agent; descriptions stored and shown as plain text; external links http(s) only with `noopener noreferrer`; jobs visible only through boards the user follows | ✅ M6 |
+| Job matching: AI requests carry minimal labelled candidate facts (no name, contact details, links, work-authorization or sponsorship answers); postings fenced as untrusted; AI strengths must cite supplied facts or are dropped; eligibility never infers personal attributes | ✅ M7 |
 | SSRF guard for arbitrary user-supplied URLs (manual job URLs, browser agent) | ⏳ M8 |
 | Envelope-encrypted vault, KEK outside DB | ⏳ M10 |
 | OAuth token encryption, revocation on disconnect | ⏳ M11 |

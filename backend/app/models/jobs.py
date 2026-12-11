@@ -82,7 +82,7 @@ def _str_array():
 
 
 class JobPreferences(UUIDPrimaryKey, UserOwned, Timestamps, Base):
-    """Simple targeting filters. Scored matching arrives in Milestone 7."""
+    """Targeting filters and the recommendation threshold."""
 
     __tablename__ = "job_preferences"
     __table_args__ = (UniqueConstraint("user_id"),)
@@ -93,3 +93,5 @@ class JobPreferences(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     remote_ok: Mapped[bool] = mapped_column(Boolean, default=True)  # remote jobs always match
     employment_types: Mapped[list[str]] = _str_array()  # internship | full_time | ...
     max_age_days: Mapped[int] = mapped_column(Integer, default=30)
+    # Match score at or above which a job counts as recommended (M7).
+    min_score: Mapped[int] = mapped_column(Integer, default=60, server_default="60")

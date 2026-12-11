@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 
@@ -18,6 +18,7 @@ from app.services.discovery.schemas import (
     SourceOut,
     SourceUpdate,
 )
+from app.services.matching import service as matching
 
 router = APIRouter(prefix="/jobs")
 
@@ -56,6 +57,10 @@ def list_my_jobs(
     verified_only: bool = False,
     include_closed: bool = False,
     matches_preferences: bool = False,
+    recommended: bool = False,
+    saved_only: bool = False,
+    include_dismissed: bool = False,
+    sort: Literal["recent", "score"] = "recent",
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> JobPage:
@@ -67,11 +72,21 @@ def list_my_jobs(
         verified_only=verified_only,
         include_closed=include_closed,
         matches_preferences=matches_preferences,
+        recommended=recommended,
+        saved_only=saved_only,
+        include_dismissed=include_dismissed,
+        sort=sort,
         limit=limit,
         offset=offset,
     )
-    jobs, total = discovery.list_jobs(db, ctx.user.id, filters)
-    return JobPage(items=[JobOut.model_validate(j) for j in jobs], total=total)
+    rows, total = discovery.list_jobs(db, ctx.user.id, filters)
+    items = [
+        JobOut.model_validate(job).model_copy(
+            update={"match": matching.summary(match) if match else None}
+        )
+        for job, match in rows
+    ]
+    return JobPage(items=items, total=total)
 
 
 # Declared before /{job_id} so these paths aren't parsed as ids.

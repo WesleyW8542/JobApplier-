@@ -4,10 +4,11 @@ An AI-assisted job discovery and application platform. It finds recently posted
 jobs, scores them against a candidate's confirmed profile, prepares applications with
 grounded, personalized answers, and asks the candidate whenever it isn't sure.
 
-> **Status: Milestone 6 of 17.** Accounts, the candidate profile, resume/transcript upload
+> **Status: Milestone 7 of 17.** Accounts, the candidate profile, resume/transcript upload
 > with reviewed auto-extraction, a searchable Markdown knowledge base with an answer library,
 > interchangeable AI providers (your own Claude Code/Codex plan, API keys or local models),
-> and job discovery from public job boards you follow work end to end;
+> job discovery from public job boards you follow, and explained match scoring
+> work end to end;
 > features land milestone by milestone. See
 > [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
 

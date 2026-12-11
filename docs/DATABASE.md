@@ -12,7 +12,7 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
   "get by id" without it. Isolation tests cover every repository.
 - Primary keys are UUIDs (v4 today; v7 when Python's stdlib supports it). Timestamps are `timestamptz` in UTC.
 - Secrets are stored only as ciphertext (`*_ciphertext BYTEA`, plus `key_id`). Never in plain columns.
-- `jobs` is the only shared table (public postings). Per-user state lives in `user_jobs`.
+- `jobs` is the only shared table (public postings). Per-user state about a job lives in `job_matches`.
 
 ## Schema by milestone
 
@@ -33,8 +33,8 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `jobs` (shared, no user_id) | 6 ✅ | fingerprint (unique), company, title, location, remote, employment_type, description (plain text), application_url, posted_at, posted_date_confidence, deadline, salary_text, status (open/closed), first_seen_at, last_seen_at, closed_at |
 | `job_source_refs` (shared) | 6 ✅ | job_id (cascade), source, board, source_job_id (unique triple), url, active, last_seen_at |
 | `job_sources` | 6 ✅ | user_id, kind, identifier (unique per user), label, enabled, last_fetched_at, last_status, last_error, job_count |
-| `job_preferences` | 6 ✅ | user_id (unique), keywords[], exclude_keywords[], locations[], remote_ok, employment_types[], max_age_days (score thresholds in M7) |
-| `user_jobs` | 7 | user_id, job_id, match_score, explanation JSONB, eligibility JSONB, state |
+| `job_preferences` | 6 ✅ | user_id (unique), keywords[], exclude_keywords[], locations[], remote_ok, employment_types[], max_age_days, min_score (recommendation threshold, M7) |
+| `job_matches` | 7 ✅ | user_id, job_id (unique pair, cascade), eligibility_status, eligibility JSONB, rules_score, rules_detail JSONB, inputs_hash, ai_score, ai_explanation JSONB (grounded), ai_provider, ai_model, ai_inputs_hash, ai_scored_at, score (shown), state (new/saved/dismissed) |
 | `applications` | 8 | user_id, job_id (unique pair → no duplicate applications), status, mode, idempotency_key, submitted_at, confirmation JSONB |
 | `application_events` | 8 | application_id, user_id, type, detail JSONB (redacted), at |
 | `generated_responses` | 9 | application_id, user_id, question, answer, sources JSONB, grounding JSONB, provider, created_at |

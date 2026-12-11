@@ -17,6 +17,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.jobs import Job, JobPreferences, JobSource, JobSourceRef
+from app.models.matching import JobMatch
 from app.services.discovery.base import JobSourceAdapter, NormalizedJob
 from app.services.discovery.schemas import PreferencesIO, SourceKind
 from app.services.discovery.sources.ashby import AshbyAdapter
@@ -312,7 +313,8 @@ def upsert_board(
 # ---- querying ------------------------------------------------------------------------------
 
 
-def _visible(user_id: uuid.UUID):
+def visible_to(user_id: uuid.UUID):
+    """A job is visible to a user only through an enabled board they follow."""
     return exists().where(
         JobSourceRef.job_id == Job.id,
         JobSource.user_id == user_id,
@@ -336,6 +338,10 @@ class JobFilters:
     verified_only: bool = False
     include_closed: bool = False
     matches_preferences: bool = False
+    recommended: bool = False  # score >= min_score and not ineligible
+    saved_only: bool = False
+    include_dismissed: bool = False
+    sort: str = "recent"  # recent | score
     limit: int = 50
     offset: int = 0
 
@@ -360,9 +366,11 @@ def _preference_clauses(prefs: JobPreferences, now: datetime) -> list:
     return clauses
 
 
-def list_jobs(db: Session, user_id: uuid.UUID, f: JobFilters) -> tuple[list[Job], int]:
+def list_jobs(
+    db: Session, user_id: uuid.UUID, f: JobFilters
+) -> tuple[list[tuple[Job, JobMatch | None]], int]:
     now = datetime.now(UTC)
-    clauses = [_visible(user_id)]
+    clauses = [visible_to(user_id)]
     if not f.include_closed:
         clauses.append(Job.status == "open")
     if f.q:
@@ -382,28 +390,30 @@ def list_jobs(db: Session, user_id: uuid.UUID, f: JobFilters) -> tuple[list[Job]
         clauses.append(Job.employment_type == f.employment_type)
     if f.verified_only:
         clauses.append(Job.posted_date_confidence == "verified")
-    if f.matches_preferences:
-        prefs = get_preferences(db, user_id)
-        if prefs is not None:
-            clauses.extend(_preference_clauses(prefs, now))
+    prefs = get_preferences(db, user_id)
+    if f.matches_preferences and prefs is not None:
+        clauses.extend(_preference_clauses(prefs, now))
+    if f.recommended:
+        clauses.append(JobMatch.score >= (prefs.min_score if prefs else 60))
+        clauses.append(JobMatch.eligibility_status != "ineligible")
+    if f.saved_only:
+        clauses.append(JobMatch.state == "saved")
+    elif not f.include_dismissed:
+        clauses.append(or_(JobMatch.state.is_(None), JobMatch.state != "dismissed"))
     where = and_(*clauses)
-    total = db.scalar(select(func.count()).select_from(Job).where(where)) or 0
-    rows = db.scalars(
-        select(Job)
-        .where(where)
-        .order_by(
-            Job.posted_at.desc().nulls_last(),
-            Job.first_seen_at.desc(),
-            Job.id,
-        )
-        .limit(f.limit)
-        .offset(f.offset)
+    # Matches are per user: the join condition carries the user id.
+    joined = select(Job, JobMatch).outerjoin(
+        JobMatch, and_(JobMatch.job_id == Job.id, JobMatch.user_id == user_id)
     )
-    return list(rows), total
+    total = db.scalar(select(func.count()).select_from(joined.where(where).subquery())) or 0
+    recent = (Job.posted_at.desc().nulls_last(), Job.first_seen_at.desc(), Job.id)
+    order = (JobMatch.score.desc().nulls_last(), *recent) if f.sort == "score" else recent
+    rows = db.execute(joined.where(where).order_by(*order).limit(f.limit).offset(f.offset))
+    return [(job, match) for job, match in rows], total
 
 
 def get_job(db: Session, user_id: uuid.UUID, job_id: uuid.UUID) -> Job | None:
-    return db.scalar(select(Job).where(Job.id == job_id, _visible(user_id)))
+    return db.scalar(select(Job).where(Job.id == job_id, visible_to(user_id)))
 
 
 def job_refs(db: Session, user_id: uuid.UUID, job: Job) -> list[JobSourceRef]:
@@ -440,6 +450,7 @@ def update_preferences(db: Session, user_id: uuid.UUID, data: PreferencesIO) -> 
     prefs.remote_ok = data.remote_ok
     prefs.employment_types = [t.value for t in dict.fromkeys(data.employment_types)]
     prefs.max_age_days = data.max_age_days
+    prefs.min_score = data.min_score
     db.add(prefs)
     db.commit()
     return prefs

@@ -1,7 +1,7 @@
 # Progress
 
-**Current milestone:** 6, Job discovery: complete, awaiting owner review and commit.
-**Next:** 7, Job matching (eligibility checks, AI scoring, explanations).
+**Current milestone:** 7, Job matching: complete, awaiting owner review and commit.
+**Next:** 8, Application automation (Playwright, local mock ATS sites, dry run).
 
 ## Done
 ### Milestone 1: Foundation (commit `af0b799`)
@@ -50,7 +50,7 @@ docs, Docker Compose.
 - AI Providers page: order, enable, models (from the connection check), keys, limits,
   fallback consent, a test request, usage and switch history; reusable re-auth dialog
 
-### Milestone 6: Job discovery
+### Milestone 6: Job discovery (commit `73681f5`)
 - `jobs` + `job_source_refs` (shared public data), `job_sources` + `job_preferences` (per user)
 - Adapters: Greenhouse, Lever, Ashby public APIs and SimplifyJobs GitHub lists, on fixed hosts
   with bounded fetches; HTML to plain text; employment type and remote detection
@@ -58,9 +58,18 @@ docs, Docker Compose.
 - `/api/jobs` (list with filters and paging, detail), sources CRUD + fetch, preferences
 - Job Discovery page: jobs, boards you follow, preferences
 
+### Milestone 7: Job matching
+- `job_matches` (per user) + `job_preferences.min_score`
+- Eligibility checks from posting patterns vs. explicit profile answers (unanswered = review)
+- Rules score with breakdown and limited-evidence handling; incremental refresh by input hash
+- On-demand AI assessment (`evaluate_job_match`) with minimal facts, citation grounding,
+  70/30 blend and staleness tracking; `/api/matches` (refresh, detail, ai-score, state)
+- Jobs page: score badges, best-match sort, Recommended/Saved filters, save/hide, match
+  panel in the job drawer, score-this-page with AI
+
 ## Test status
-Backend: 194 passing (discovery units 30, jobs API 12, AI adapters 18, AI router 14, AI API 9,
-crypto/prompting 4, isolation 12, knowledge 29, answers 6, documents 15, extraction 10, auth 12, profile 6, plus M1),
+Backend: 223 passing (matching units 21, matches API 7, discovery units 30, jobs API 12, AI adapters 18, AI router 14, AI API 9,
+crypto/prompting 4, isolation 13, knowledge 29, answers 6, documents 15, extraction 10, auth 12, profile 6, plus M1),
 ruff clean. Tests run
 against `jobapplier_test`, built via the real migrations. Frontend: lint, typecheck and build
 passing. End-to-end auth and profile flow verified through the Next.js proxy (M2), and
@@ -68,14 +77,21 @@ document upload, extract, apply and download against a live backend (M3), and va
 search and answer suggestions against a live backend with the example vault (M4), and AI
 provider setup, checks, test request and key handling against a live backend (M5; no real
 AI calls: no CLI or Ollama on the dev box, and no real key used), and following and fetching
-real public boards (Greenhouse, Lever, Ashby, Simplify list) against a live backend (M6).
+real public boards (Greenhouse, Lever, Ashby, Simplify list) against a live backend (M6), and
+match refresh, sorting, filters and state against 4,157 real postings (M7; AI scoring verified
+with a fake provider only, as no real provider is configured on the dev box).
 
 ## Known issues / limitations
 - No browser-level (Playwright) UI tests yet; UI was verified by build and HTTP checks.
 - No password reset or email verification for our own accounts yet (needs email sending, M15).
 - Lockout is per account (a known email can be locked out temporarily); per-IP limits come in M17.
 - Header "Dry run" badge is static until per-user modes (M14).
-- Job preferences are simple keyword/location filters; scored matching comes in M7.
+- Eligibility patterns are English-only and conservative: unusual phrasing can be missed, so
+  the posting itself remains the authority. Clearances aren't tracked at all.
+- List-only sources (Simplify) have no descriptions, so their scores rest on title, type and
+  location; the UI flags these as limited evidence.
+- First match refresh for a large list takes ~1.5 s in the request; later refreshes only
+  recompute changes. AI scoring is one request per job, started by the user.
 - Extraction is heuristic: experience and projects aren't extracted yet (M5 AI); scanned PDFs have
   no OCR; "University, City" without a state keeps the city in the school name.
 - Uploaded files aren't encrypted at rest yet (M10); parsing runs inside the request (M14 queue).

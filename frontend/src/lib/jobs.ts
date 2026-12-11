@@ -39,6 +39,7 @@ export type Job = {
   status: "open" | "closed";
   first_seen_at: string;
   closed_at: string | null;
+  match: MatchSummary | null;
 };
 
 export type JobDetail = Job & {
@@ -55,6 +56,7 @@ export type Preferences = {
   remote_ok: boolean;
   employment_types: EmploymentType[];
   max_age_days: number;
+  min_score: number;
 };
 
 export const SOURCE_INFO: Record<SourceKind, { label: string; placeholder: string; help: string }> = {
@@ -106,4 +108,57 @@ export function safeUrl(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+export type MatchSummary = {
+  score: number;
+  rules_score: number;
+  ai_score: number | null;
+  eligibility_status: "eligible" | "needs_review" | "ineligible";
+  state: "new" | "saved" | "dismissed";
+  ai_stale: boolean;
+};
+
+export type MatchDetail = MatchSummary & {
+  job_id: string;
+  eligibility: { check: string; result: "pass" | "review" | "fail"; detail: string }[];
+  rules_detail: {
+    components: Record<"skills" | "role" | "location" | "type", { points: number; max: number }>;
+    matched_skills: string[];
+    missing_skills: string[];
+    title_keywords: string[];
+    location_note: string;
+    limited_evidence: boolean;
+  };
+  ai_explanation: {
+    summary: string;
+    strengths: { point: string; evidence: string[] }[];
+    gaps: string[];
+    recommendation: "strong_match" | "good_match" | "possible_match" | "weak_match";
+    dropped_unsupported: number;
+    facts: Record<string, string>;
+  } | null;
+  ai_provider: string | null;
+  ai_model: string | null;
+  ai_scored_at: string | null;
+};
+
+export const ELIGIBILITY_LABELS: Record<MatchSummary["eligibility_status"], { label: string; tone: string }> = {
+  eligible: { label: "No blockers found", tone: "bg-emerald-50 text-emerald-700" },
+  needs_review: { label: "Check requirements", tone: "bg-amber-50 text-amber-700" },
+  ineligible: { label: "Not eligible", tone: "bg-rose-50 text-rose-700" },
+};
+
+export const RECOMMENDATION_LABELS: Record<NonNullable<MatchDetail["ai_explanation"]>["recommendation"], string> = {
+  strong_match: "Strong match",
+  good_match: "Good match",
+  possible_match: "Possible match",
+  weak_match: "Weak match",
+};
+
+export function scoreTone(score: number): string {
+  if (score >= 75) return "bg-emerald-600 text-white";
+  if (score >= 50) return "bg-indigo-600 text-white";
+  if (score >= 30) return "bg-slate-400 text-white";
+  return "bg-slate-200 text-slate-600";
 }

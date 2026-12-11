@@ -75,7 +75,7 @@ export function PreferencesPanel({ onChanged }: { onChanged: () => void }) {
   return (
     <form onSubmit={save} className="max-w-2xl space-y-4 rounded-xl border border-slate-200 bg-white p-4">
       <p className="text-sm text-slate-600">
-        Used by the “Matches my preferences” filter. Scored matching against your profile comes in the next milestone.
+        Used for match scores and the “Matches my preferences” filter. Skills come from your Candidate Profile.
       </p>
       {field("keywords", "Title keywords", "Comma separated. A job matches if its title contains any of these.")}
       {field("exclude_keywords", "Exclude titles with", "Comma separated, e.g. senior, staff, manager.")}
@@ -117,6 +117,20 @@ export function PreferencesPanel({ onChanged }: { onChanged: () => void }) {
           className="mt-1 w-28 rounded-lg border border-slate-300 px-3 py-2"
         />
         <span className="mt-1 block text-xs text-slate-500">Jobs with an unknown posting date stay visible, labelled.</span>
+      </label>
+      <label className="block text-sm">
+        <span className="font-medium text-slate-800">Recommend jobs scoring at least</span>
+        <input
+          type="number"
+          min={0}
+          max={100}
+          value={prefs.min_score}
+          onChange={(e) => setPrefs({ ...prefs, min_score: Number(e.target.value) })}
+          className="mt-1 w-28 rounded-lg border border-slate-300 px-3 py-2"
+        />
+        <span className="mt-1 block text-xs text-slate-500">
+          Used by the “Recommended” filter. Jobs with a requirement you don’t meet are never recommended.
+        </span>
       </label>
       <div className="flex items-center gap-3">
         <button type="submit" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">

@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.services.discovery.base import EmploymentType
+from app.services.matching.schemas import MatchSummary
 
 
 class SourceKind(StrEnum):
@@ -62,6 +63,7 @@ class PreferencesIO(BaseModel):
     remote_ok: bool = True
     employment_types: list[EmploymentType] = Field(default_factory=list)
     max_age_days: int = Field(default=30, ge=1, le=365)
+    min_score: int = Field(default=60, ge=0, le=100)
 
 
 class JobRefOut(BaseModel):
@@ -88,6 +90,7 @@ class JobOut(BaseModel):
     status: str
     first_seen_at: datetime
     closed_at: datetime | None
+    match: MatchSummary | None = None
 
 
 class JobDetail(JobOut):

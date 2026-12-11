@@ -35,6 +35,7 @@ npm run build
 | AI providers (M5) | `FakeProvider` drives router rules (order, consent, paid-fallback, retries, limits); SDK adapters run against `httpx2.MockTransport`; CLI adapters run `tests/fake_cli.py`, which reports its env/cwd/argv so tests prove the sandbox; no network, no tokens |
 | Secrets (M5) | AES-GCM round trip, owner/purpose binding, tampering, prod requires `SECRETS_KEY`; keys never in responses or logs |
 | Discovery (M6) | Adapters run against `httpx.MockTransport` with synthetic payloads shaped like the real APIs (`tests/discovery_fixtures.py`); identifier parsing rejects other hosts, userinfo tricks and path characters; dedup across sources, close/reopen, cooldown, filters and preferences against real Postgres; no network |
+| Matching (M7) | Pure unit tests for posting signals (sponsorship phrasing both ways), eligibility per profile answer (unanswered = review), rules score and limited-evidence handling, AI request privacy (no contact details or sensitive answers) and grounding; API tests with a fake provider for blending, staleness, 409/503 handling, recommended filter, save/dismiss; isolation of matches between users following the same board |
 | Automation (M8+) | Local mock ATS sites served by the test suite; Playwright |
 | Email (M11+) | In-memory mock mailbox provider; phishing and lookalike-domain cases |
 | Vault (M10) | Round-trip, wrong-user key, tampered ciphertext, no plaintext in logs |

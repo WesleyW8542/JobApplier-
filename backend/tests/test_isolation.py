@@ -208,3 +208,29 @@ def test_job_preferences_are_private(app):
               headers=h)
     assert bob.get("/api/jobs/preferences").json()["keywords"] == []
     assert alice.get("/api/jobs/preferences").json()["keywords"] == ["intern"]
+
+
+def test_job_matches_are_private_per_user(app):
+    import httpx
+
+    from tests.test_matches_api import H, follow, handler, setup_user
+
+    app.state.discovery_transport = httpx.MockTransport(handler)
+    alice, bob = make_client(app), make_client(app)
+    ids = setup_user(alice, "alice@example.com")
+    jid = ids["Senior Accountant"]
+    register(bob, "bob@example.com")
+    # Bob doesn't follow the board: the job doesn't exist for him.
+    assert bob.get(f"/api/matches/{jid}").status_code == 404
+    assert bob.put(f"/api/matches/{jid}/state", json={"state": "dismissed"},
+                   headers=H).status_code == 404
+    assert bob.post(f"/api/matches/{jid}/ai-score", headers=H).status_code == 404
+    # Once Bob follows the same board, he gets his own match, independent of Alice's.
+    alice.put(f"/api/matches/{jid}/state", json={"state": "saved"}, headers=H)
+    follow(bob)
+    bob.post("/api/matches/refresh", headers=H)
+    assert bob.get(f"/api/matches/{jid}").json()["state"] == "new"
+    bob.put(f"/api/matches/{jid}/state", json={"state": "dismissed"}, headers=H)
+    assert alice.get(f"/api/matches/{jid}").json()["state"] == "saved"
+    assert alice.get("/api/jobs?saved_only=true").json()["total"] == 1
+    assert bob.get("/api/jobs?saved_only=true").json()["total"] == 0

@@ -22,6 +22,11 @@ Policy sources and CLI flags re-checked **2026-12-11** (M5).
 - Status values: `ready, connected, not_installed, auth_required, rate_limited,
   usage_exhausted, connection_failed, unsupported_auth`.
 
+## Tasks using the router
+| Task | Milestone | Input | Output |
+|---|---|---|---|
+| `evaluate_job_match` | 7 | Labelled candidate facts (no contact details or sensitive answers) + fenced posting | score, summary, cited strengths, gaps, recommendation |
+
 ## How a request runs
 `claude -p --output-format json --json-schema … --tools "" --system-prompt … --strict-mcp-config
 --no-session-persistence --permission-mode dontAsk --max-turns 3` (prompt on stdin; with an npm

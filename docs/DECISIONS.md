@@ -96,6 +96,23 @@ inferred from when we first saw a job. Descriptions are stored as plain text.
 The SimplifyJobs repo publishes no license file; we read its public data for personal job
 searching and link back to the original postings.
 
+### D21 — Job matching: deterministic checks, rules score, optional grounded AI — Accepted (M7)
+Matching runs in three layers. (1) Eligibility checks read the posting with conservative
+patterns (no sponsorship, U.S. citizenship, clearance, PhD, graduation years, closed listing,
+excluded title words) and compare only with answers the user gave. An unanswered question
+is never assumed: it becomes "review", and only a clear conflict is "fail". (2) A rules score
+(skills 50, role 20, location 15, type 15) is computed for every visible job and stored per
+user in `job_matches`; postings naming fewer than three known skills get skill credit pulled
+toward neutral, and are flagged, so a bare title can't score top marks. Results are keyed by
+a hash of the candidate facts, the job and a rules version, so refreshes only recompute what
+changed. (3) AI scoring is on demand through the provider router (task `evaluate_job_match`).
+The request carries labelled candidate facts (skills, education, experience, projects, three
+knowledge notes) but never name, contact details, links, or work-authorization and
+sponsorship answers; the posting goes in the untrusted context. Strengths must cite supplied
+fact ids; uncited ones are dropped and counted. The shown score blends 70% AI with 30% rules
+so one model answer can't swing a job from bottom to top; an AI result is marked stale when
+the inputs it saw change. Ineligible jobs are never "recommended".
+
 ### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
 On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
 DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.

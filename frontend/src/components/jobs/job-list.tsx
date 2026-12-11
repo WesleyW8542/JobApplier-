@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ExternalLink, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, EyeOff, ExternalLink, Sparkles, Undo2, X } from "lucide-react";
+import { aiErrorMessage, MatchPanel } from "@/components/jobs/match-panel";
 import { api } from "@/lib/api";
 import {
+  ELIGIBILITY_LABELS,
   postedLabel,
+  scoreTone,
   safeUrl,
   SOURCE_INFO,
   TYPE_LABELS,
@@ -12,6 +15,7 @@ import {
   type Job,
   type JobDetail,
   type JobPage,
+  type MatchSummary,
 } from "@/lib/jobs";
 
 const PAGE = 25;
@@ -24,9 +28,23 @@ type Filters = {
   verified: boolean;
   prefs: boolean;
   closed: boolean;
+  recommended: boolean;
+  saved: boolean;
+  sort: "recent" | "score";
 };
 
-const INITIAL: Filters = { q: "", days: "", type: "", remote: false, verified: false, prefs: false, closed: false };
+const INITIAL: Filters = {
+  q: "",
+  days: "",
+  type: "",
+  remote: false,
+  verified: false,
+  prefs: false,
+  closed: false,
+  recommended: false,
+  saved: false,
+  sort: "score",
+};
 
 function query(f: Filters, offset: number): string {
   const p = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
@@ -37,6 +55,9 @@ function query(f: Filters, offset: number): string {
   if (f.verified) p.set("verified_only", "true");
   if (f.prefs) p.set("matches_preferences", "true");
   if (f.closed) p.set("include_closed", "true");
+  if (f.recommended) p.set("recommended", "true");
+  if (f.saved) p.set("saved_only", "true");
+  p.set("sort", f.sort);
   return p.toString();
 }
 
@@ -46,6 +67,17 @@ export function JobList({ version, onAddSources }: { version: number; onAddSourc
   const [page, setPage] = useState<JobPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Bumped after match scores are refreshed, and after any change that affects the list.
+  const [refreshed, setRefreshed] = useState(0);
+  const [bulk, setBulk] = useState<string | null>(null);
+  const reload = () => setRefreshed((n) => n + 1);
+
+  useEffect(() => {
+    // Recompute rule scores for anything new or changed (cheap when nothing changed).
+    api("/matches/refresh", { method: "POST" })
+      .catch(() => undefined)
+      .finally(() => setRefreshed((n) => n + 1));
+  }, [version]);
 
   const load = useCallback(async (f: Filters, off: number) => {
     try {
@@ -57,17 +89,46 @@ export function JobList({ version, onAddSources }: { version: number; onAddSourc
   }, []);
 
   useEffect(() => {
+    if (refreshed === 0) return; // wait for the first score refresh
     // Debounced so typing in the search box doesn't send a request per keystroke.
     const t = setTimeout(() => load(filters, offset), 250);
     return () => clearTimeout(t);
-  }, [filters, offset, version, load]);
+  }, [filters, offset, refreshed, load]);
+
+  async function setState(job: Job, state: MatchSummary["state"]) {
+    await api(`/matches/${job.id}/state`, { method: "PUT", body: JSON.stringify({ state }) }).catch((e) =>
+      setError(e instanceof Error ? e.message : "Couldn’t update the job."),
+    );
+    reload();
+  }
+
+  async function scorePageWithAI() {
+    const todo = (page?.items ?? []).filter((j) => j.match && (j.match.ai_score === null || j.match.ai_stale));
+    if (todo.length === 0) {
+      setBulk("Every job on this page already has an up-to-date AI score.");
+      return;
+    }
+    for (const [i, job] of todo.entries()) {
+      setBulk(`Scoring ${i + 1} of ${todo.length} with AI…`);
+      try {
+        await api(`/matches/${job.id}/ai-score`, { method: "POST" });
+      } catch (e) {
+        // Pause on the first failure: the reason (no provider, limit reached) applies to the rest.
+        setBulk(`Stopped after ${i} of ${todo.length}. ${aiErrorMessage(e).text}`);
+        reload();
+        return;
+      }
+    }
+    setBulk(`Scored ${todo.length} job${todo.length === 1 ? "" : "s"} with AI.`);
+    reload();
+  }
 
   const set = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }));
     setOffset(0);
   };
 
-  const check = (key: "remote" | "verified" | "prefs" | "closed", label: string) => (
+  const check = (key: "remote" | "verified" | "prefs" | "closed" | "recommended" | "saved", label: string) => (
     <label className="flex items-center gap-2 text-sm text-slate-700">
       <input
         type="checkbox"
@@ -116,8 +177,19 @@ export function JobList({ version, onAddSources }: { version: number; onAddSourc
               </option>
             ))}
           </select>
+          <select
+            value={filters.sort}
+            onChange={(e) => set({ sort: e.target.value as Filters["sort"] })}
+            aria-label="Sort by"
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="score">Best match</option>
+            <option value="recent">Most recent</option>
+          </select>
         </div>
         <div className="flex flex-wrap gap-4">
+          {check("recommended", "Recommended")}
+          {check("saved", "Saved")}
           {check("prefs", "Matches my preferences")}
           {check("remote", "Remote only")}
           {check("verified", "Verified posting date only")}
@@ -139,12 +211,27 @@ export function JobList({ version, onAddSources }: { version: number; onAddSourc
 
       {page && page.total > 0 && (
         <>
-          <p className="text-xs text-slate-500">
-            {page.total} job{page.total === 1 ? "" : "s"} · showing {offset + 1}–{offset + page.items.length}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs text-slate-500">
+              {page.total} job{page.total === 1 ? "" : "s"} · showing {offset + 1}–{offset + page.items.length}
+            </p>
+            <button
+              type="button"
+              onClick={scorePageWithAI}
+              disabled={bulk !== null && bulk.startsWith("Scoring")}
+              className="ml-auto flex items-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+            >
+              <Sparkles className="size-4" aria-hidden /> Score this page with AI
+            </button>
+          </div>
+          {bulk && (
+            <p role="status" className="text-sm text-slate-600">
+              {bulk}
+            </p>
+          )}
           <ul className="space-y-2">
             {page.items.map((job) => (
-              <JobRow key={job.id} job={job} onOpen={() => setOpenId(job.id)} />
+              <JobRow key={job.id} job={job} onOpen={() => setOpenId(job.id)} onState={(st) => setState(job, st)} />
             ))}
           </ul>
           <div className="flex gap-2">
@@ -168,7 +255,7 @@ export function JobList({ version, onAddSources }: { version: number; onAddSourc
         </>
       )}
 
-      {openId && <JobDrawer id={openId} onClose={() => setOpenId(null)} />}
+      {openId && <JobDrawer id={openId} onClose={() => setOpenId(null)} onChanged={reload} />}
     </div>
   );
 }
@@ -178,6 +265,11 @@ function Tags({ job }: { job: Job }) {
   return (
     <div className="mt-1 flex flex-wrap gap-1.5">
       {job.employment_type && <span className={tag}>{TYPE_LABELS[job.employment_type]}</span>}
+      {job.match && job.match.eligibility_status !== "eligible" && (
+        <span className={`rounded-full px-2 py-0.5 text-xs ${ELIGIBILITY_LABELS[job.match.eligibility_status].tone}`}>
+          {ELIGIBILITY_LABELS[job.match.eligibility_status].label}
+        </span>
+      )}
       {job.remote && <span className={tag}>Remote</span>}
       {job.salary_text && <span className={tag}>{job.salary_text}</span>}
       {job.status === "closed" && <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs text-rose-700">No longer listed</span>}
@@ -207,9 +299,25 @@ function ApplyLink({ url }: { url: string }) {
   );
 }
 
-function JobRow({ job, onOpen }: { job: Job; onOpen: () => void }) {
+function ScoreBadge({ match }: { match: MatchSummary | null }) {
+  if (!match) return <span className="w-10 shrink-0" aria-hidden />;
   return (
-    <li className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3">
+    <span
+      className={`flex size-10 shrink-0 flex-col items-center justify-center rounded-lg text-sm font-semibold ${scoreTone(match.score)}`}
+      title={match.ai_score === null ? "Rules score" : match.ai_stale ? "AI-assisted score (out of date)" : "AI-assisted score"}
+    >
+      {match.score}
+      {match.ai_score !== null && <Sparkles className="size-3" aria-label="AI-assisted" />}
+    </span>
+  );
+}
+
+function JobRow({ job, onOpen, onState }: { job: Job; onOpen: () => void; onState: (s: MatchSummary["state"]) => void }) {
+  const m = job.match;
+  const icon = "rounded-lg p-2 text-slate-500 hover:bg-slate-100";
+  return (
+    <li className={`flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 ${m?.state === "dismissed" ? "opacity-60" : ""}`}>
+      <ScoreBadge match={m} />
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
         <p className="truncate text-sm font-medium text-slate-900 hover:text-indigo-700">{job.title}</p>
         <p className="truncate text-sm text-slate-600">
@@ -218,12 +326,33 @@ function JobRow({ job, onOpen }: { job: Job; onOpen: () => void }) {
         </p>
         <Tags job={job} />
       </button>
+      {m && (
+        <div className="flex shrink-0">
+          <button
+            type="button"
+            onClick={() => onState(m.state === "saved" ? "new" : "saved")}
+            className={icon}
+            aria-label={m.state === "saved" ? `Unsave ${job.title}` : `Save ${job.title}`}
+            aria-pressed={m.state === "saved"}
+          >
+            {m.state === "saved" ? <BookmarkCheck className="size-4 text-indigo-600" aria-hidden /> : <Bookmark className="size-4" aria-hidden />}
+          </button>
+          <button
+            type="button"
+            onClick={() => onState(m.state === "dismissed" ? "new" : "dismissed")}
+            className={icon}
+            aria-label={m.state === "dismissed" ? `Restore ${job.title}` : `Hide ${job.title}`}
+          >
+            {m.state === "dismissed" ? <Undo2 className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
+          </button>
+        </div>
+      )}
       <ApplyLink url={job.application_url} />
     </li>
   );
 }
 
-function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) {
+function JobDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [job, setJob] = useState<JobDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -266,6 +395,7 @@ function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         {job && (
           <div className="mt-4 space-y-4">
             <Tags job={job} />
+            <MatchPanel jobId={job.id} onChanged={onChanged} />
             <div className="flex flex-wrap items-center gap-3">
               <ApplyLink url={job.application_url} />
               {job.deadline && (

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## 0.7.0 — Milestone 7: Job matching
+### Added
+- Eligibility checks for every job: sponsorship, U.S. citizenship, clearance, PhD, graduation
+  year, excluded title words and closed listings, using only answers you gave.
+- Rules-based match score (skills, role, location, job type) with a breakdown, matched and
+  missing skills, and a flag when a posting has too little detail to judge.
+- Optional AI assessment through your AI provider: summary, strengths citing your own profile
+  facts, gaps, and a recommendation; score this job or a whole page.
+- Sort by best match, "Recommended" filter with a threshold in preferences, save and hide.
+### Security
+- AI never receives your name, contact details, links, or work-authorization and
+  sponsorship answers; claims the AI can't back with your facts are removed.
+
 ## 0.6.0 — Milestone 6: Job discovery
 ### Added
 - Follow public job boards: Greenhouse, Lever and Ashby company boards, and SimplifyJobs

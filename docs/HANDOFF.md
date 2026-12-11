@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 6 (Claude Code)._
+_Last updated: 2026-12-11, end of Milestone 7 (Claude Code)._
 
 ## State
-Milestone 6 is implemented and verified, **not committed**. The owner reviews and commits
-manually. Do not start Milestone 7 until the owner says so.
+Milestone 7 is implemented and verified, **not committed**. The owner reviews and commits
+manually. Do not start Milestone 8 until the owner says so.
 
 ## Environment notes (Windows 11 dev box)
 - Docker Desktop running; `docker compose up -d` gives Postgres 17 + pgvector and Redis.
@@ -49,10 +49,17 @@ Tests replace the router factory with `FakeProvider`s; CLI tests use `tests/fake
 `job_source_refs` are shared (no user_id); never expose them without the visibility filter.
 Tests inject `app.state.discovery_transport = FakeBoards().transport()`.
 
-## Next recommended tasks (Milestone 7: Job matching)
-1. `user_jobs` (user_id, job_id, score, explanation, eligibility, state) + migration.
-2. Deterministic eligibility first (location, type, degree/grad date, work authorization only
-   from what the user confirmed; never inferred), then AI scoring via
-   `app.state.ai_router` with a strict schema and the job description fenced as untrusted.
-3. Explanations with evidence from the profile/knowledge base; thresholds in preferences.
-4. Jobs page: score column, explanation drawer, sort by score; rescoring on profile change.
+## Job matching (M7) in brief
+`services/matching/`: `signals.py` (posting patterns, skill detection), `rules.py`
+(`Candidate` facts, eligibility, rules score, `RULES_VERSION`: bump it when logic changes),
+`ai.py` (facts, request, schema, `ground`, `blend`), `service.py` (`refresh`, `ensure_match`,
+`ai_score`, state). `job_matches` is per user; `discovery.list_jobs` outer-joins it with the
+user id in the join condition. The frontend calls `POST /api/matches/refresh` before listing.
+
+## Next recommended tasks (Milestone 8: Application automation)
+1. `applications` + `application_events` (unique user_id+job_id, idempotency key) + migration.
+2. Local mock ATS sites (Greenhouse/Lever/Ashby-like forms) served only by the test suite.
+3. Playwright runner: deterministic field mapping from the profile, uploads from Documents,
+   multi-step forms; dry run fills but never submits; screenshots for review.
+4. Applications page with status timeline; "Prepare application" from a job's match panel.
+5. SSRF guard for any user-supplied application URL before the browser opens it.

@@ -1,6 +1,16 @@
 from fastapi import APIRouter
 
-from app.api.routes import ai, answers, auth, documents, jobs, knowledge, profile, system
+from app.api.routes import (
+    ai,
+    answers,
+    auth,
+    documents,
+    jobs,
+    knowledge,
+    matches,
+    profile,
+    system,
+)
 
 api_router = APIRouter()
 api_router.include_router(system.router, tags=["system"])
@@ -11,3 +21,4 @@ api_router.include_router(knowledge.router, tags=["knowledge"])
 api_router.include_router(answers.router, tags=["answers"])
 api_router.include_router(ai.router, tags=["ai"])
 api_router.include_router(jobs.router, tags=["jobs"])
+api_router.include_router(matches.router, tags=["matches"])

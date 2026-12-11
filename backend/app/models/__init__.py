@@ -5,6 +5,7 @@ from app.models.base import Base
 from app.models.document import Document
 from app.models.jobs import Job, JobPreferences, JobSource, JobSourceRef
 from app.models.knowledge import Answer, AnswerVersion, KnowledgeChunk, KnowledgeFile
+from app.models.matching import JobMatch
 from app.models.profile import CandidateProfile, Education, Experience, Project
 from app.models.user import User, UserSession
 
@@ -21,6 +22,7 @@ __all__ = [
     "Education",
     "Experience",
     "Job",
+    "JobMatch",
     "JobPreferences",
     "JobSource",
     "JobSourceRef",
