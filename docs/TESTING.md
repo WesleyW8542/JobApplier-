@@ -39,5 +39,6 @@ npm run build
 | Matching (M7) | Pure unit tests for posting signals (sponsorship phrasing both ways), eligibility per profile answer (unanswered = review), rules score and limited-evidence handling, AI request privacy (no contact details or sensitive answers) and grounding; API tests with a fake provider for blending, staleness, 409/503 handling, recommended filter, save/dismiss; isolation of matches between users following the same board |
 | Automation (M8+) | Headless Chromium fills synthetic Greenhouse-, Lever- and Ashby-style forms served in memory. Tests cover populated fields and file contents, stopping at review, request deduplication, preview failure/retry, and owner-only access to drafts, events and screenshots. |
 | Clarifications (M9) | Fake AI provider exercises evidence scoping, schema rejections, insufficient evidence and provider failures. API tests cover sensitive routing, deduplication, idempotent approval, answer-library reuse and cross-user isolation. Chromium verifies that resuming fills the approved answer. |
-| Email (M11+) | In-memory mock mailbox provider; phishing and lookalike-domain cases |
-| Vault (M10) | Round-trip, wrong-user key, tampered ciphertext, no plaintext in logs |
+| Vault (M10) | Generated password policy, encrypted fields, recent authentication, audit trail, cross-user ciphertext rejection. |
+| Email (M11) | Mock Google and Microsoft OAuth exchanges, PKCE, session-bound state, replay, refresh, missing scope, disconnect and owner isolation. |
+| Portal practice (M12) | Chromium registration, deterministic verification against a mock mailbox, encrypted session reuse and expiry, rejected logins and CAPTCHA/MFA/rate-limit pauses. Tests reject unsupported URLs and cross-user access. |

@@ -303,3 +303,84 @@ def test_clarifications_and_evidence_are_private(app):
     assert result["suggestion"] == "I built a widget test harness."
     assert EVIDENCE not in json.dumps(fake.requests[0].untrusted_context)
     assert alice.get("/api/clarifications").json()[0]["status"] == "pending"
+
+
+def test_career_credentials_and_vault_audit_are_isolated(app):
+    from sqlalchemy import select
+
+    from app.models.credential import CareerAccount
+    from tests.test_credentials import LOGIN, create_account
+
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    alice_account = create_account(alice, LOGIN)
+    path = f"/api/credentials/{alice_account['id']}"
+    assert bob.get("/api/credentials").json() == []
+    assert bob.get("/api/credentials/audit").json() == []
+    assert bob.post(f"{path}/reveal").status_code == 404
+    assert bob.patch(path, json={"company": "Changed"}).status_code == 404
+    assert bob.delete(path).status_code == 404
+    bob_account = create_account(bob, LOGIN)
+
+    with app.state.sessionmaker() as db:
+        accounts = {str(row.id): row for row in db.scalars(select(CareerAccount))}
+        accounts[bob_account["id"]].credential_ciphertext = accounts[alice_account["id"]].credential_ciphertext
+        db.commit()
+    assert bob.post(f"/api/credentials/{bob_account['id']}/reveal").status_code == 503
+    assert alice.post(f"{path}/reveal").status_code == 200
+
+
+def test_email_oauth_states_and_connections_are_private(app):
+    from urllib.parse import parse_qs
+
+    import httpx
+    from pydantic import SecretStr
+
+    from tests.test_email_oauth import FakeOAuth, begin, callback
+
+    fake = FakeOAuth()
+    app.state.settings.gmail_client_id = "practice-gmail"
+    app.state.settings.gmail_client_secret = SecretStr("synthetic-oauth-client-value")
+    app.state.email_transport = httpx.MockTransport(fake.handle)
+    alice, bob, same_user = make_client(app), make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    assert same_user.post(
+        "/api/auth/login", json={"email": "alice@example.com", "password": "correct-horse-battery"},
+    ).status_code == 200
+    state = parse_qs(begin(alice, "gmail").query)["state"][0]
+    assert callback(bob, "gmail", state).headers["location"].endswith("invalid_state")
+    assert callback(same_user, "gmail", state).headers["location"].endswith("invalid_state")
+    assert not fake.requests
+    assert callback(alice, "gmail", state).headers["location"].endswith("connected")
+    assert bob.get("/api/email").json()[0]["connection"] is None
+    assert bob.post("/api/email/gmail/check").status_code == 404
+    assert bob.delete("/api/email/gmail").status_code == 404
+
+
+def test_practice_portal_accounts_and_sessions_are_owner_scoped(app):
+    from sqlalchemy import select
+
+    from app.models.portal import PortalSession
+    from tests.test_portal_practice import run
+
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    alice_session = run(alice, True)
+    assert alice_session["status"] == "signed_in"
+    assert bob.get("/api/portal/practice").json()["status"] == "not_started"
+    assert bob.get("/api/credentials").json() == []
+    assert run(bob)["status"] == "authorization_required"
+    bob_session = run(bob, True)
+    assert bob_session["status"] == "signed_in"
+    assert bob_session["account_id"] != alice_session["account_id"]
+
+    with app.state.sessionmaker() as db:
+        records = {str(row.account_id): row for row in db.scalars(select(PortalSession))}
+        records[bob_session["account_id"]].state_ciphertext = records[alice_session["account_id"]].state_ciphertext
+        db.commit()
+    # A copied ciphertext cannot resume the other user's browser state.
+    assert run(bob)["status"] == "signed_in"
+    assert run(alice)["status"] == "reused"

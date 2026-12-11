@@ -4,11 +4,12 @@ An AI-assisted job discovery and application platform. It finds recently posted
 jobs, scores them against a candidate's confirmed profile, prepares applications with
 grounded, personalized answers, and asks the candidate whenever it isn't sure.
 
-> **Status: Milestone 9 of 17.** Accounts, the candidate profile, resume/transcript upload
+> **Status: Milestone 12 of 17.** Accounts, the candidate profile, resume/transcript upload
 > with reviewed auto-extraction, a searchable Markdown knowledge base with an answer library,
 > interchangeable AI providers (your own Claude Code/Codex plan, API keys or local models),
 > job discovery from public job boards you follow, explained match scoring, and local application
-> previews with an answer review inbox work end to end.
+> previews with answer review work end to end. The app now includes an encrypted credential
+> vault, Gmail and Outlook connection setup, and a local practice portal.
 > See
 > [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
 
@@ -71,6 +72,15 @@ write an answer or choose **Draft from notes** after configuring a provider unde
 **AI Providers**. That action sends the question and relevant excerpts to the configured
 provider. Review the sources, approve or skip each question, then use **Resume dry run**.
 
+## Career accounts and email
+
+Use **Accounts & Credentials** to save a career login or generate a password. On Windows,
+the first vault write initializes the master key in Credential Manager. The **Practice portal**
+section runs a synthetic registration and sign-in with a mock mailbox. Authorize account
+creation for the run, then run it again to see browser session reuse.
+
+Set up provider consent before connecting a real mailbox. [Email setup](docs/EMAIL_SETUP.md)
+
 ## Testing
 ```powershell
 cd backend;  .\.venv\Scripts\python -m pytest; .\.venv\Scripts\ruff check .
@@ -90,5 +100,6 @@ and [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Current limitations
 Application previews use a local form. You add the questions, and AI drafts use passages
-from your notes or saved answers. Live employer forms are future work. Knowledge search is keyword-based. Extraction is rule-based and requires
+from your notes or saved answers. Portal registration and email verification use the practice
+site and a mock mailbox. Knowledge search is keyword-based. Extraction is rule-based and requires
 text in uploaded PDFs. Password reset is planned.

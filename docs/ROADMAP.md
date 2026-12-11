@@ -16,9 +16,9 @@ dry-run automation exists and **before** autonomous submission is enabled (M17).
 | 7 | Job matching ✅ | Deterministic eligibility, AI scoring, explanations, thresholds | `feat: implement intelligent job matching` |
 | 8 | Application automation ✅ | Playwright, local mock ATS sites, field mapping, uploads, multi-step, dry run | `feat: implement browser application automation` |
 | 9 | Answers & clarifications ✅ | Grounded generation + validation, clarification inbox, resume flow | `feat: add clarification and application resumption` |
-| 10 | Credential management | Password generator, encrypted vault, Accounts & Credentials page, manual accounts, isolation tests | `feat: implement encrypted credential vault` |
-| 11 | Email integration | Provider interface, Gmail OAuth, Outlook OAuth, token storage, Email Connections page, mock mailbox tests | `feat: integrate Gmail OAuth authentication` · `feat: add Outlook email integration` |
-| 12 | Portal registration & login | Account detection, ATS auth adapters, registration, email verification, saved-credential login, persistent browser sessions, mock portals | `feat: implement career portal account registration` · `feat: add email address verification workflow` · `feat: implement persistent browser sessions` |
+| 10 | Credential management ✅ | Password generator, encrypted vault, Accounts & Credentials page, manual accounts, isolation tests | `feat: implement encrypted credential vault` |
+| 11 | Email integration ✅ | Provider interface, Gmail OAuth, Outlook OAuth, token storage, Email Connections page, mock mailbox tests | `feat: integrate Gmail OAuth authentication` · `feat: add Outlook email integration` |
+| 12 | Portal registration & login ✅ | Account detection, ATS auth adapters, registration, email verification, saved-credential login, persistent browser sessions, mock portals | `feat: implement career portal account registration` · `feat: add email address verification workflow` · `feat: implement persistent browser sessions` |
 | 13 | Credential export/import | Encrypted backup, password-manager CSV, Bitwarden/1Password import, re-auth gates | `feat: add secure credential export and import` |
 | 14 | Background automation | Durable queue (D3), schedules, retries, crash recovery, emergency pause | `feat: implement scheduled job processing` |
 | 15 | Email reporting | Daily report, urgent clarification alerts, outcomes and AI usage | `feat: add daily email reporting` |

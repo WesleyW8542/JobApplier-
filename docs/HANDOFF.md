@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 9._
+_Last updated: 2026-12-11, end of Milestone 12._
 
 ## State
-Milestones 1–8 are committed. The owner reviews and commits Milestone 9 manually.
-Wait for the owner's go-ahead before starting Milestone 10.
+Milestones 1–9 are committed. The owner reviews and commits Milestones 10–12 manually.
+Wait for the owner's go-ahead before starting Milestone 13.
 
 ## Environment notes (Windows 11 dev box)
 - Docker Desktop running; `docker compose up -d` gives Postgres 17 + pgvector and Redis.
@@ -83,9 +83,21 @@ user id in the join condition. The frontend calls `POST /api/matches/refresh` be
 - Configure one provider under **AI Providers**, add a synthetic note, then choose
   **Draft from notes** for a matching question to check a live connection.
 
-## Next recommended tasks (Milestone 10: Credential vault)
+## Vault, email and portal practice (M10–M12)
 
-1. Agree with the owner on where the master key lives. D8 recommends Windows Credential Manager.
-2. Implement per-user encryption, deterministic password policy with a CSPRNG, and audit events.
-3. Build the Accounts & Credentials UI with recent-auth gates and isolation tests.
-4. Apply the approved key design to stored secrets and documents as scoped by M10.
+- `services/credentials/` handles wrapped per-user keys and career logins. On Windows,
+  install the updated backend dependencies to access Credential Manager. Vault writes,
+  reveal and removal use `RecentAuthDep`. Reads are masked and audit data contains no secrets.
+- `services/email/` handles OAuth with encrypted, session-bound state and refreshable tokens.
+  Follow [EMAIL_SETUP.md](EMAIL_SETUP.md) for Gmail or Outlook consent on the local app.
+  The provider registrations were not configured on the development machine.
+- `services/authentication/` drives the in-memory practice portal and mailbox. The
+  browser only permits trusted fixture requests. Encrypted session state is scoped to
+  owner and domain. The simulated remote account lives in memory and resets on restart.
+- Apply migrations through `1dc5c0bb5059` after pulling the batch.
+
+## Next recommended tasks (Milestone 13: Credential export and import)
+
+1. Add encrypted backups and password-manager CSV export behind recent authentication.
+2. Add Bitwarden and 1Password import with validation, deduplication and preview.
+3. Verify import and export with synthetic entries, including failures and user isolation.

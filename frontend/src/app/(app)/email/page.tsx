@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/planned-page";
+import { Suspense } from "react";
+import { EmailConnections } from "@/components/email-connections";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Email Connections" };
 
 export default function Page() {
   return (
-    <PlannedPage
-      href="/email"
-      plannedFeatures={[
-        "Gmail through Google OAuth",
-        "Outlook and Hotmail through Microsoft OAuth",
-        "Your email password is never requested",
-        "View and revoke granted permissions",
-        "Toggle verification and recruitment tracking",
-        "Test the connection",
-      ]}
-    />
+    <>
+      <PageHeader title="Email Connections" description="Connect a mailbox using the provider’s read-only consent screen." />
+      <Suspense fallback={<p role="status">Loading email connections…</p>}>
+        <EmailConnections />
+      </Suspense>
+    </>
   );
 }

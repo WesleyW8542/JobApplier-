@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## 0.12.0 — Milestone 12: Portal registration and login
+
+- Practice explicit account creation, registration email checks and saved-credential sign-in.
+- Reuse an encrypted, expiring browser session for the same user and portal.
+- Pause on CAPTCHA, MFA, rate limits, rejected logins and ambiguous verification messages.
+
+## 0.11.0 — Milestone 11: Email connections
+
+- Connect Gmail and Outlook through read-only OAuth.
+- Encrypt and refresh provider tokens through the credential vault.
+- Check or disconnect mailboxes from Email Connections.
+
+## 0.10.0 — Milestone 10: Credential vault
+
+- Save, edit, reveal and remove career portal logins in Accounts & Credentials.
+- Generate unique passwords with the operating system's cryptographic random source.
+- Wrap per-user vault keys with Windows Credential Manager, require recent authentication for
+  sensitive actions, and record actions in a private audit log.
+
 ## 0.9.0 — Milestone 9: Answers and clarifications
 
 ### Added

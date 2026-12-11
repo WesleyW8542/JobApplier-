@@ -1,7 +1,7 @@
 # Progress
 
-**Current milestone:** 9, Answers and clarifications, awaiting owner review and commit.
-**Next:** 10, Credential vault.
+**Current milestone:** 12, Practice portal registration and login. Milestones 10–12 await owner review and commit.
+**Next:** 13, Credential export and import.
 
 ## Done
 ### Milestone 1: Foundation (commit `af0b799`)
@@ -75,7 +75,7 @@ docs, Docker Compose.
   page requests to other destinations. Tests cover synthetic Greenhouse-, Lever- and
   Ashby-style forms, duplicate requests, failure recovery and user isolation.
 
-### Milestone 9: Answers and clarifications
+### Milestone 9: Answers and clarifications (commit `9b5326d`)
 
 - Add a question to a local application draft and review it in the Clarifications inbox.
 - On request, the AI provider selects and orders passages retrieved from the user's notes
@@ -85,8 +85,35 @@ docs, Docker Compose.
 - The application pauses with unresolved questions and can resume a local Playwright dry run
   after they are approved or skipped. The preview fills only approved answers.
 
+### Milestone 10: Credential vault
+
+- Encrypted career accounts use per-user keys wrapped by a master key in Windows Credential Manager.
+- Accounts & Credentials supports manual logins, password generation, editing, reveal and removal.
+- A recent password check gates sensitive actions. Private audit records persist after local
+  credential removal.
+
+### Milestone 11: Email connections
+
+- Read-only Gmail and Outlook OAuth with PKCE and single-use state bound to the initiating session.
+- Vault-encrypted tokens, connection checks, refresh, reconnect and disconnect.
+- Provider setup documented in [EMAIL_SETUP.md](EMAIL_SETUP.md). Automated verification uses
+  mock OAuth endpoints and synthetic mailbox identities.
+
+### Milestone 12: Portal registration and login
+
+- Run synthetic portal registration, email verification, and sign-in from Accounts & Credentials.
+- Require separate authorization to create a practice account. Pause on CAPTCHA, MFA, rate
+  limits, invalid credentials and missing or ambiguous verification messages.
+- Persist encrypted, expiring Playwright state by user and login domain. A valid session is
+  reused before opening credentials from the vault.
+
 ## Test status
-Backend: 240 passing against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
+Backend: 254 passing against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
+The Windows Credential Manager probe used a temporary synthetic entry. Gmail and Outlook OAuth
+were tested against mocks. Chromium verified synthetic registration, email verification, login,
+challenge pauses, encrypted session reuse, and isolation. A browser walkthrough through
+Next.js and FastAPI covered vault creation and reveal, practice registration and reuse,
+and mocked Gmail consent through the callback.
 Chromium verified the M8 and M9 workflows through Next.js and FastAPI with synthetic data,
 including adding a question, drafting, reviewing citations, approving and resuming a preview.
 One live Codex CLI test selected the expected synthetic passage. Frontend lint, typecheck and build
@@ -100,8 +127,8 @@ match refresh, sorting, filters and state against 4,157 real postings (M7; AI sc
 with a fake provider only at that milestone).
 
 ## Known issues / limitations
-- The M8 browser runner works with trusted local forms. Live ATS compatibility and
-  submitting an application are outside the current workflow.
+- Browser filling and portal sign-in use local practice forms. Live ATS adapters are pending.
+- Gmail and Outlook require separate OAuth app registrations before a live mailbox check.
 - The latest preview screenshot can contain profile details and the résumé filename.
   It is kept in the application row, with the same at-rest protection as the profile.
 - No password reset or email verification for our own accounts yet (needs email sending, M15).
@@ -115,7 +142,8 @@ with a fake provider only at that milestone).
   recompute changes. AI scoring is one request per job, started by the user.
 - Extraction is heuristic: experience and projects aren't extracted yet (M5 AI); scanned PDFs have
   no OCR; "University, City" without a state keeps the city in the school name.
-- Uploaded files aren't encrypted at rest yet (M10); parsing runs inside the request (M14 queue).
+- Vault encryption covers career credentials, mailbox tokens and portal browser state.
+  Uploaded files are still stored directly on disk. Parsing runs inside the request.
 - Retrieval is keyword-based: synonyms don't match and single-letter terms ("C") are ignored;
   embeddings come later (D17). Knowledge notes are stored unencrypted, like the profile.
 - Application questions are added by the user in the local preview workflow.

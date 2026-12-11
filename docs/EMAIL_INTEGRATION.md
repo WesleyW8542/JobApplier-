@@ -1,18 +1,18 @@
-# Email integration (design; M11, verification M12, recruitment M16)
+# Email integration (M11, verification M12, recruitment M16)
 
-Official OAuth only. We never ask for or store a mailbox password.
+Connect via official OAuth. Setup instructions are in [EMAIL_SETUP.md](EMAIL_SETUP.md).
 
 ## Providers
 | Provider | API | Scopes (minimum) | Approval notes |
 |---|---|---|---|
-| Gmail | Gmail API | `gmail.readonly` (+ `openid email`) | Restricted scope: a public app needs Google verification + annual CASA assessment. Personal use: keep the OAuth app in *Testing* and add yourself as test user (7-day refresh tokens, so re-connect weekly). |
+| Gmail | Gmail API | `gmail.readonly` | Restricted scope: a public app needs Google verification + annual CASA assessment. Personal use: keep the OAuth app in *Testing* and add yourself as test user (7-day refresh tokens, so re-connect weekly). |
 | Outlook / Hotmail | Microsoft Graph | `Mail.Read`, `offline_access`, `User.Read` | Multi-tenant + personal accounts (`common`). Publisher verification recommended before public release. |
 
 `gmail.metadata` is not enough because verification codes live in message bodies.
 
 ## Data handling
 - Tokens are encrypted with the vault scheme (`email_connections.token_ciphertext`).
-  Disconnecting revokes at the provider, then deletes the tokens.
+  Gmail disconnect attempts provider revocation, then deletes the tokens. Outlook disconnect deletes the local tokens.
 - Queries are narrow: sender domain + time window + recipient. We never sync whole mailboxes.
 - Bodies are untrusted. They are parsed deterministically (regex and HTML parsing), never obeyed.
   Only minimal recruitment snippets may go to AI for classification, and never verification mail.

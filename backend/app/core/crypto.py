@@ -8,6 +8,7 @@ file). M10 upgrades this to per-user data keys wrapped by a key-encryption key (
 """
 
 import base64
+import hmac
 import logging
 import os
 import secrets
@@ -68,10 +69,14 @@ class SecretBox:
     def __init__(self, key: bytes) -> None:
         self._aead = AESGCM(key)
         self.key_id = KEY_ID
+        self._index_key = hmac.digest(key, b"jobapplier:vault-index:v1", "sha256")
 
     @staticmethod
     def _aad(user_id: uuid.UUID, purpose: str) -> bytes:
         return f"{user_id}:{purpose}".encode()
+
+    def fingerprint(self, value: str, *, purpose: str) -> str:
+        return hmac.digest(self._index_key, f"{purpose}:{value}".encode(), "sha256").hex()
 
     def encrypt(self, plaintext: str, *, user_id: uuid.UUID, purpose: str) -> bytes:
         nonce = secrets.token_bytes(_NONCE_BYTES)

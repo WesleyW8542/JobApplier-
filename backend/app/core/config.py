@@ -66,7 +66,15 @@ class Settings(BaseSettings):
     # Base64 of 32 random bytes. Kept outside the database (D8). In development, when unset,
     # a key file is created under the gitignored secrets/ folder; production requires it.
     secrets_key: SecretStr | None = None
+    vault_master_key: SecretStr | None = None
     secrets_key_file: Path = Path(__file__).resolve().parents[3] / "secrets" / "app.key"
+
+    # --- Email OAuth ---
+    email_oauth_origin: str = "http://localhost:3000"
+    gmail_client_id: str | None = None
+    gmail_client_secret: SecretStr | None = None
+    outlook_client_id: str | None = None
+    outlook_client_secret: SecretStr | None = None
 
     # --- AI providers ---
     # Local CLI providers (Claude Code, Codex) and local models use software installed on

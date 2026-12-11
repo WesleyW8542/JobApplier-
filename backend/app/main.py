@@ -6,6 +6,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -16,6 +17,8 @@ from app.core.crypto import SecretBox, load_key
 from app.core.db import build_engine, build_sessionmaker
 from app.core.logging import configure_logging, request_id_var
 from app.services.ai.router import AIRouter
+from app.services.authentication.practice_site import PracticePortals
+from app.services.credentials.vault import CredentialVault
 from app.services.documents.storage import LocalFileStorage
 
 logger = logging.getLogger("app.http")
@@ -38,8 +41,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessionmaker = build_sessionmaker(app.state.engine)
     app.state.storage = LocalFileStorage(settings.storage_dir)
     # Fails fast in production when SECRETS_KEY is missing.
+    app.state.practice_portals = PracticePortals()
+    app.state.vault = CredentialVault(settings)
     app.state.secret_box = SecretBox(load_key(settings))
     app.state.ai_router = AIRouter(settings, app.state.secret_box)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = [
+            {"loc": error["loc"], "msg": error["msg"], "type": error["type"]}
+            for error in exc.errors()
+        ]
+        return JSONResponse({"detail": errors}, status_code=422)
 
     @app.middleware("http")
     async def csrf_origin_check(
@@ -79,7 +92,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Log path only, never the query string, which may carry tokens.
         logger.info(
             "%s %s -> %s (%sms) rid=%s",
-            request.method, request.url.path, response.status_code, elapsed_ms, rid,
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+            rid,
         )
         response.headers["X-Request-ID"] = rid
         return response

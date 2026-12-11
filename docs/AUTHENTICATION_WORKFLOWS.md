@@ -1,6 +1,14 @@
-# Career portal authentication workflows (design; M12)
+# Career portal authentication workflows (M12)
 
-## Decision flow
+## Practice workflow
+
+Open **Accounts & Credentials → Practice portal**. Authorize creation for a run
+to create a synthetic account. The browser reads a registration message from a mock
+mailbox and saves encrypted session state. Run it again to reuse the session. The
+backend process hosts the mock portal and mailbox in memory. Restarting the backend
+resets the synthetic portal, so it may ask for authorization again.
+
+## Planned live workflow
 ```mermaid
 flowchart TD
   A[Open application URL] --> B{Login required?}

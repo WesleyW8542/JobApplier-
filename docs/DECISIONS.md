@@ -212,3 +212,50 @@ Reusable approvals create an answer and first version in the same transaction.
 Company scope is the default. Manually approved sensitive answers stay attached
 to that application. The provider schema uses supported Structured Outputs types, with
 duplicate IDs checked in the service. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas)
+
+### D24 — Career vault key lives in Windows Credential Manager (M10)
+
+On Windows development installations, the native keyring backend stores the master key.
+The first vault write creates it if the database has no wrapped keys. A missing key for an
+existing vault is an error. Explicit `VAULT_MASTER_KEY` is supported for other deployments.
+Each user has a fresh AES-256 key wrapped with the master key. Account ciphertext is bound
+to the owner and account UUID. The username uniqueness index uses a keyed digest.
+
+Accounts can be saved manually with a supplied password or a CSPRNG-generated one.
+A session authenticated in the last five minutes is required for create, edit, reveal and
+delete. Audit events record account UUIDs and actions. Existing M5 AI provider keys retain
+their existing encryption so installed providers remain usable.
+
+[Python keyring supported backends](https://keyring.readthedocs.io/en/latest/)
+
+### D25 — Mail provider consent uses session-bound Authorization Code and PKCE (M11)
+
+Gmail asks for `gmail.readonly` and checks the Gmail profile. Outlook uses the common
+Microsoft authority with delegated `Mail.Read`, `User.Read` and `offline_access`, and
+checks Microsoft Graph's `/me` endpoint. The provider callback and API endpoints are fixed.
+A hashed state and encrypted verifier expire after ten minutes and bind to the initiating
+JobApplier session. Each user can connect one mailbox per provider.
+
+The vault encrypts access and refresh tokens. Checking a connection refreshes expiring
+tokens and retains a replacement refresh token when the provider rotates it. Gmail disconnect
+requests single-grant revocation. Outlook disconnect removes only this app's local tokens,
+since Graph session revocation signs the user out across other apps as well.
+
+[Google OAuth web server guide](https://developers.google.com/identity/protocols/oauth2/web-server) ·
+[Microsoft OAuth code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) ·
+[Graph session revocation semantics](https://learn.microsoft.com/en-us/graph/api/user-revokesigninsessions?view=graph-rest-1.0)
+
+### D26 — Portal registration and sign-in are local practice workflows (M12)
+
+The browser loads one trusted synthetic origin via Playwright routing and aborts other
+requests. The practice site creates a synthetic identity only when the user authorizes
+registration for the run. A mock mailbox holds a time-limited registration message in
+memory. The verification service accepts only one matching sender, recipient, subject
+and time window. It leaves other messages untouched.
+
+A valid encrypted Playwright state is reused for the same user and login hostname.
+On expiration, the practice browser can try the saved login. The workflow stops for
+CAPTCHA, MFA, a rate limit or a rejected login. The mock portal lives in memory, so the
+start of a new backend process resets its server-side accounts.
+
+[Playwright authentication and storage state](https://playwright.dev/python/docs/auth)
