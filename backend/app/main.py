@@ -1,0 +1,65 @@
+"""FastAPI application factory."""
+
+import logging
+import time
+import uuid
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.api.router import api_router
+from app.core.config import Settings, get_settings
+from app.core.logging import configure_logging, request_id_var
+
+logger = logging.getLogger("app.http")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.log_level, settings.log_json)
+
+    app = FastAPI(
+        title="JobApplier API",
+        version=__version__,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+    )
+    app.state.settings = settings
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def request_context(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # Accept only short, safe client-supplied IDs; otherwise mint our own.
+        incoming = request.headers.get("x-request-id", "")
+        rid = incoming if incoming.isalnum() and len(incoming) <= 64 else uuid.uuid4().hex
+        token = request_id_var.set(rid)
+        start = time.perf_counter()
+        try:
+            response = await call_next(request)
+        finally:
+            request_id_var.reset(token)
+        elapsed_ms = round((time.perf_counter() - start) * 1000, 1)
+        # Log path only, never the query string, which may carry tokens.
+        logger.info(
+            "%s %s -> %s (%sms) rid=%s",
+            request.method, request.url.path, response.status_code, elapsed_ms, rid,
+        )
+        response.headers["X-Request-ID"] = rid
+        return response
+
+    app.include_router(api_router, prefix="/api")
+    return app
+
+
+app = create_app()

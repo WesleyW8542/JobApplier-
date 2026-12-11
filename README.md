@@ -1,1 +1,70 @@
-# JobApplier-
+# JobApplier
+
+An AI-assisted job discovery and application platform. It finds recently posted
+jobs, scores them against a candidate's confirmed profile, prepares applications with
+grounded, personalized answers, and asks the candidate whenever it isn't sure.
+
+> **Status: Milestone 1 of 17 (project foundation).** The app shell, backend skeleton
+> and core interfaces exist; features land milestone by milestone. See
+> [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
+
+## Planned features
+- **Job discovery** from permitted sources (Greenhouse, Lever, Ashby, public internship lists), deduplicated, with verified posting dates
+- **Hybrid matching**: deterministic eligibility checks first, AI reasoning second, explained 0–100 scores
+- **Application agent** (Playwright) with deterministic field mapping and AI for open-ended questions
+- **Grounded answers** from the candidate's own Markdown knowledge base, never fabricated
+- **Clarification inbox**: sensitive or uncertain questions always go to the human
+- **Interchangeable AI providers**: Claude Code, Codex, OpenAI, Anthropic, Gemini, local models, with authorized fallback
+- **Encrypted credential vault** for career portal accounts, plus Gmail/Outlook OAuth for verification emails and recruitment tracking
+- **Three modes**: Dry run (default) → Review → Autonomous
+
+## Architecture
+```mermaid
+flowchart LR
+  UI[Next.js] --> API[FastAPI]
+  API --> DB[(PostgreSQL)]
+  API --> Q[(Queue)] --> W[Workers: discovery · Playwright agent · email · reports]
+  API & W --> AI{{AI provider router}}
+  W --> VAULT[Encrypted vault]
+```
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
+
+## Tech stack
+Next.js 16 · TypeScript · Tailwind CSS 4 · Python 3.13 · FastAPI · Pydantic · PostgreSQL 17 + pgvector ·
+Redis · Playwright · Docker Compose · pytest
+
+## Getting started (Windows 11)
+Prerequisites: Git, Python 3.12+, Node.js 20+, Docker Desktop.
+
+```powershell
+git clone https://github.com/WesleyW8542/JobApplier-.git
+cd JobApplier-
+copy .env.example .env
+
+docker compose up -d                 # Postgres + Redis (needed from Milestone 2)
+
+cd backend
+py -3.13 -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[dev]"
+.\.venv\Scripts\python -m uvicorn app.main:app --reload    # http://localhost:8000/api/docs
+
+cd ..\frontend
+npm install
+npm run dev                          # http://localhost:3000
+```
+
+## Testing
+```powershell
+cd backend;  .\.venv\Scripts\python -m pytest; .\.venv\Scripts\ruff check .
+cd frontend; npm run lint; npm run typecheck; npm run build
+```
+See [docs/TESTING.md](docs/TESTING.md).
+
+## Security
+AI models never receive passwords, tokens, cookies or verification codes. External
+content (job posts, emails) is treated as untrusted. CAPTCHA, MFA and anti-bot measures are
+never bypassed. Secrets are redacted from logs. See [docs/SECURITY.md](docs/SECURITY.md)
+and [docs/PRIVACY.md](docs/PRIVACY.md).
+
+## Current limitations
+No authentication, persistence or automation yet (Milestones 2+).

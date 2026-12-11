@@ -1,0 +1,30 @@
+# Testing
+
+All test data is synthetic. No real credentials, mailboxes or job applications.
+
+## Backend (pytest)
+```powershell
+cd backend
+.\.venv\Scripts\python -m pytest          # all tests
+.\.venv\Scripts\ruff check .              # lint
+```
+Tests build the app with `Settings(_env_file=None)`, so a developer's `.env` is never read.
+
+## Frontend
+```powershell
+cd frontend
+npm run lint
+npm run typecheck    # next typegen && tsc --noEmit
+npm run build
+```
+
+## Test plan by area (grows per milestone)
+| Area | Approach |
+|---|---|
+| Redaction | Parametrized synthetic secrets must never survive `redact()` |
+| Dedup | Fingerprint equivalence and non-equivalence cases |
+| User isolation (M2+) | Two users; every endpoint returns 404 for the other user's IDs |
+| AI providers (M5) | Fake provider; recorded CLI outputs; no live calls in CI |
+| Automation (M8+) | Local mock ATS sites served by the test suite; Playwright |
+| Email (M11+) | In-memory mock mailbox provider; phishing and lookalike-domain cases |
+| Vault (M10) | Round-trip, wrong-user key, tampered ciphertext, no plaintext in logs |

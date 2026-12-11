@@ -1,0 +1,42 @@
+# Security model
+
+Security is a core requirement: the app holds resumes, transcripts, OAuth tokens and
+third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md`,
+`AUTHENTICATION_WORKFLOWS.md`, `PRIVACY.md`.
+
+## Non-negotiables
+1. **AI never sees secrets.** No passwords, OAuth or API tokens, cookies, or verification codes in any
+   `AIRequest`, and never whole mailboxes or knowledge bases. Only task-relevant snippets.
+2. **Deterministic code acts.** AI output is structured data validated against a schema,
+   never commands that get executed. AI output cannot trigger submission, credential use or email actions by itself.
+3. **External content is untrusted.** Job posts, ATS pages and emails are data. They travel in
+   `untrusted_context`, fenced, and instructions inside them are ignored.
+4. **Per-user isolation everywhere.** DB rows, files, vault keys, browser contexts, AI
+   provider credentials, queue tasks. Every endpoint authorizes by the session user.
+5. **No bypassing protections.** CAPTCHA, MFA, identity checks, anti-bot measures or rate
+   limits mean the agent pauses and asks for manual help.
+6. **Nothing secret in logs, errors, analytics, emails or git.**
+
+## Controls (implemented ✅ / planned ⏳)
+| Control | Status |
+|---|---|
+| Log redaction filter (passwords, tokens, keys, codes, Bearer headers) | ✅ M1 `core/logging.py` |
+| Request IDs; paths logged without query strings; Uvicorn access log off | ✅ M1 |
+| Sanitized client request-ID header | ✅ M1 |
+| CORS limited to configured origins | ✅ M1 |
+| Dry-run default mode | ✅ M1 |
+| `.gitignore` for env, uploads, exports, browser state | ✅ M1 |
+| argon2id passwords, httpOnly session cookies, CSRF protection, login rate limit | ⏳ M2 |
+| Recent re-authentication for reveal, export and deletion | ⏳ M2 (mechanism) / M10 (usage) |
+| Upload validation (type sniffing, size cap, PDF and DOCX only, no macros) | ⏳ M3 |
+| SSRF guard for user-supplied URLs (block private IPs, http/https only) | ⏳ M6 |
+| AI sandbox (restricted cwd, tool allowlist, timeouts, no repo access) | ⏳ M5 |
+| Envelope-encrypted vault, KEK outside DB | ⏳ M10 |
+| OAuth token encryption, revocation on disconnect | ⏳ M11 |
+| Sender and domain validation, link allowlists, phishing checks for verification mail | ⏳ M12 |
+| Audit log for sensitive actions | ⏳ M10 |
+| API rate limiting, account deletion, retention settings | ⏳ M17 |
+
+## Pre-commit checklist (every milestone)
+`git status` · `git diff --staged` · search the staged diff for `key|secret|token|password`
+and real personal data · confirm no `.env`, uploads, CSVs or browser state are staged.

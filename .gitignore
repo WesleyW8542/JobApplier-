@@ -1,0 +1,60 @@
+# ---- Secrets & environment (never commit) ---------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*.json
+client_secret*.json
+token*.json
+
+# ---- Personal & runtime data (never commit) -------------------------------
+# Uploaded resumes/transcripts, knowledge bases, exports, browser state.
+data/
+storage/
+uploads/
+user_data/
+browser_profiles/
+.auth/
+*.storage_state.json
+playwright/.auth/
+*credential-export*
+*.jobvault
+*.csv
+!examples/**/*.csv
+private/
+
+# ---- Python ----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+celerybeat-schedule*
+
+# ---- Node / Next.js --------------------------------------------------------
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+
+# ---- Tooling / OS ------------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+test-results/
+playwright-report/
+.claude/settings.local.json
