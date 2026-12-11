@@ -57,3 +57,42 @@ def test_session_cookie_belongs_to_one_user(app):
     register(bob, "bob@example.com")
     assert alice.get("/api/auth/me").json()["email"] == "alice@example.com"
     assert bob.get("/api/auth/me").json()["email"] == "bob@example.com"
+
+
+def test_documents_are_private(app):
+    from tests.doc_factory import SAMPLE_RESUME_LINES, make_pdf
+
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    pdf = make_pdf(SAMPLE_RESUME_LINES)
+    doc = alice.post("/api/documents", data={"kind": "resume"},
+                     files={"file": ("r.pdf", pdf, "application/pdf")}).json()
+    doc_id = doc["id"]
+
+    assert bob.get("/api/documents").json() == []
+    # Every per-document route answers 404 for someone else's document.
+    assert bob.get(f"/api/documents/{doc_id}").status_code == 404
+    assert bob.get(f"/api/documents/{doc_id}/file").status_code == 404
+    assert bob.patch(f"/api/documents/{doc_id}", json={"label": "mine"}).status_code == 404
+    assert bob.put(f"/api/documents/{doc_id}/file",
+                   files={"file": ("x.pdf", make_pdf(["x"]), "application/pdf")}).status_code == 404
+    assert bob.post(f"/api/documents/{doc_id}/apply", json={}).status_code == 404
+    assert bob.post(f"/api/documents/{doc_id}/dismiss").status_code == 404
+    assert bob.delete(f"/api/documents/{doc_id}").status_code == 404
+
+    # Alice's document is untouched.
+    assert alice.get(f"/api/documents/{doc_id}").json()["label"] is None
+    assert alice.get(f"/api/documents/{doc_id}/file").content == pdf
+
+
+def test_same_file_can_be_uploaded_by_two_users(app):
+    from tests.doc_factory import SAMPLE_RESUME_LINES, make_pdf
+
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    pdf = make_pdf(SAMPLE_RESUME_LINES)
+    for c in (alice, bob):  # duplicate detection is per user, not global
+        res = c.post("/api/documents", data={"kind": "resume"}, files={"file": ("r.pdf", pdf, "application/pdf")})
+        assert res.status_code == 201

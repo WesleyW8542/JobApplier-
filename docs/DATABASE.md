@@ -1,8 +1,8 @@
 # Database
 
 PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
-**Implemented (M2):** `users`, `sessions`, `candidate_profiles`, `education`, `experiences`,
-`projects`. Everything else below is design.
+**Implemented:** `users`, `sessions`, `candidate_profiles`, `education`, `experiences`,
+`projects` (M2); `documents` (M3). Everything else below is design.
 
 ## Rules
 - Every private table has `user_id UUID NOT NULL REFERENCES users ON DELETE CASCADE`
@@ -21,8 +21,7 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `candidate_profiles` | 2 ✅ | user_id (unique), contact, links, work_authorization*, requires_sponsorship*, skills[], certifications[], languages[], preferred_locations[], employment_types[], salary, availability |
 | `education`, `experiences`, `projects` | 2 ✅ | user_id, position (order), structured fields; dates as YYYY-MM |
 | `job_preferences` | 6 | user_id, titles[], keywords, excluded, locations, remote_mode, min_score, max_daily |
-| `documents` | 3 | user_id, kind (resume/transcript/cover/other), storage_key, sha256, mime, size, version |
-| `document_extractions` | 3 | document_id, user_id, extracted JSONB, status (pending/reviewed) |
+| `documents` | 3 ✅ | user_id, kind, label, is_default, filename (display), content_type, size_bytes, sha256 (unique per user), storage_key, parse_status, text_content, extraction JSONB, extraction_status |
 | `knowledge_files` | 4 | user_id, path, content, updated_at, (embedding vector later) |
 | `answer_library` / `answer_versions` | 4 | user_id, category, question_norm, answer, company_scope NULL, version |
 | `ai_provider_configs` | 5 | user_id, provider, model, priority, billing_mode, api_key_ciphertext, budgets, fallback_allowed |

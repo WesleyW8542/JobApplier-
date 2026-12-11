@@ -27,6 +27,30 @@ deleted and re-inserted *for the session user only*, ignoring client-sent IDs. S
 per-item PATCH and immune to ID-smuggling across users. Revisit if profiles get large or need
 concurrent edits.
 
+### D14 — pypdf instead of PyMuPDF for PDF text — Accepted (M3)
+PyMuPDF is dual-licensed **AGPL-3.0 or a paid Artifex commercial license** (verified from its wheel
+metadata). AGPL would oblige anyone hosting this app publicly to publish the full source under
+AGPL. `pypdf` (BSD-3) and `python-docx` (MIT) carry no such obligation. Trade-off: pypdf's
+text extraction is less faithful on complex multi-column layouts and has no OCR. Parsing sits
+behind `services/documents/parsing.py`, so PyMuPDF could be swapped in if the license fits.
+
+### D15 — Deterministic extraction first, AI later — Accepted (M3)
+Uploads yield *suggestions* (contact, links, skills from a curated dictionary, education, GPA),
+each citing the source line. Nothing reaches the profile until the user ticks it on the
+review screen; applying fills gaps and never overwrites confirmed values silently.
+Experience and projects are left to AI-assisted extraction (M5), since layout heuristics for
+them are unreliable. Ambiguous skill words (Spring, Express, Go, Ruby…) only count inside a
+skills section. Year-only dates produce no month rather than an invented one.
+
+### D16 — Documents: one table, local storage, reject unreadable files — Accepted (M3)
+One `documents` row holds file metadata, parsed text and the extraction JSON (simpler than a
+separate extractions table for one-to-one data). Files live under `storage/<user_id>/` with
+server-generated names (gitignored) behind a `FileStorage` interface (S3 later). Type is
+detected from content (magic bytes plus DOCX container checks), not filename. Macro-enabled,
+password-protected and unparseable files are rejected at upload, because they'd also be
+useless on job applications. The same file can't be uploaded twice per user (sha256).
+Files are not yet encrypted at rest; that waits for the vault key infrastructure (M10).
+
 ### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
 On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
 DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.

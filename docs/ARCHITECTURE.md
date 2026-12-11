@@ -56,6 +56,7 @@ flowchart LR
 | `backend/app/api` | FastAPI | HTTP routes, request validation, per-user authorization. |
 | `backend/app/services` | Python | Domain logic: profile, documents, knowledge, discovery, matching, applications, AI, email, accounts. |
 | `backend/app/security` | `cryptography`, argon2 | Encryption, secrets, redaction, audit log (Milestones 2 and 10). |
+| File storage | Local disk (`storage/`, gitignored) | Uploaded documents under server-generated keys; `FileStorage` interface for S3 later. |
 | `backend/app/workers` | Queue (see DECISIONS D3) | Scheduled discovery, application processing, email polling, reports. |
 | PostgreSQL | 17 + pgvector | System of record. Every private row carries `user_id`. |
 | Redis | 7 | Queue broker and rate-limit counters (may be dropped, see D3). |

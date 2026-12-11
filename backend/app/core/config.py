@@ -2,6 +2,7 @@
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -55,6 +56,11 @@ class Settings(BaseSettings):
     reauth_window_minutes: int = 5
     max_failed_logins: int = 5
     lockout_minutes: int = 15
+
+    # --- Documents ---
+    # Uploaded files live outside the repo by default (gitignored storage/ at repo root).
+    storage_dir: Path = Path(__file__).resolve().parents[3] / "storage"
+    max_upload_bytes: int = 10 * 1024 * 1024
 
     @property
     def cookie_secure(self) -> bool:

@@ -1,6 +1,16 @@
 # Changelog
 
-## [Unreleased] — Milestone 2: Authentication & candidate profiles
+## [Unreleased] — Milestone 3: Documents
+### Added
+- Document upload (PDF, DOCX) with content-based validation, size cap, duplicate detection.
+- Text extraction (pypdf, python-docx) and deterministic profile suggestions with source lines.
+- Review-and-apply flow that merges approved suggestions into the profile.
+- Documents page: drag-and-drop upload, open, rename, default per type, replace, delete.
+### Security
+- Rejects macro-enabled, password-protected, zip-bomb and disguised files; files stored under
+  server-generated names; downloads send `nosniff` and `no-store`.
+
+## 0.2.0 — Milestone 2: Authentication & candidate profiles (`ee86d47`)
 ### Added
 - PostgreSQL persistence with SQLAlchemy 2 and Alembic migrations.
 - Account registration, login, logout and re-authentication with argon2id and server-side sessions.

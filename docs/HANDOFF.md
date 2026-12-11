@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 2 (Claude Code)._
+_Last updated: 2026-12-11, end of Milestone 3 (Claude Code)._
 
 ## State
-Milestone 2 is implemented and verified, **not committed**. The owner reviews and commits
-manually. Do not start Milestone 3 until the owner says so.
+Milestone 3 is implemented and verified, **not committed**. The owner reviews and commits
+manually. Do not start Milestone 4 until the owner says so.
 
 ## Environment notes (Windows 11 dev box)
 - Docker Desktop running; `docker compose up -d` gives Postgres 17 + pgvector and Redis.
@@ -19,10 +19,18 @@ depend on `AuthDep` (`app/api/deps.py`); sensitive ones will use `RecentAuthDep`
 take `user_id` explicitly. Add an isolation test in `tests/test_isolation.py` for every new
 private resource.
 
-## Next recommended tasks (Milestone 3)
-1. `documents` + `document_extractions` models and migration; local file storage under
-   `storage/<user_id>/` (gitignored), sha256, size cap, MIME sniffing (PDF and DOCX only).
-2. Parsing with PyMuPDF and python-docx; deterministic extraction of contact, education and skills
-   first (no AI yet, since AI arrives in M5).
-3. Documents page (upload, preview, replace, delete) and an extraction review screen that
-   copies confirmed values into the profile.
+## Documents (M3) in brief
+`services/documents/`: `parsing.py` (type detection, text), `extraction.py` (suggestions),
+`skills.py` (dictionary), `storage.py` (`FileStorage`), `service.py` (lifecycle + apply).
+Tests build synthetic PDFs and DOCX in `tests/doc_factory.py`; test uploads go to `tmp_path`.
+Agent tip: when running servers for manual checks, use spare ports (e.g. 8100) since the owner
+often has 3000 and 8000 running, and verify the process exits after stopping it.
+
+## Next recommended tasks (Milestone 4)
+1. `knowledge_files` (path, markdown content) with CRUD API; folder-style paths; size limits.
+2. Import a folder or Obsidian vault (.md files as a zip upload); seed templates
+   (`experience.md`, `projects.md`, `behavioral_stories.md`, …) from `examples/knowledge-base/`.
+3. Retrieval v1: split markdown by headings into chunks; keyword/BM25-style scoring with
+   Postgres full-text search; return chunks with source references (file + heading).
+4. Answer library: `answer_library` + versions; categories; company-scoped flag.
+5. Knowledge Base page: file tree, markdown editor with preview, search box using retrieval.

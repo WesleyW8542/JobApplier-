@@ -32,7 +32,8 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | Profile input validation (http(s)-only URLs, bounded lengths and lists) | ✅ M2 |
 | Cross-user isolation tests (`tests/test_isolation.py`) | ✅ M2 (extended each milestone) |
 | Recent re-authentication for reveal, export and deletion | ✅ M2 mechanism (`RecentAuthDep`) / ⏳ M10 usage |
-| Upload validation (type sniffing, size cap, PDF and DOCX only, no macros) | ⏳ M3 |
+| Upload validation: content-based type detection, 10 MB cap, PDF and DOCX only, macro, encryption and zip-bomb rejection, server-generated storage names, sanitized display names, `nosniff` downloads | ✅ M3 |
+| Encryption of uploaded files at rest | ⏳ M10 (uses vault keys) |
 | SSRF guard for user-supplied URLs (block private IPs, http/https only) | ⏳ M6 |
 | AI sandbox (restricted cwd, tool allowlist, timeouts, no repo access) | ⏳ M5 |
 | Envelope-encrypted vault, KEK outside DB | ⏳ M10 |

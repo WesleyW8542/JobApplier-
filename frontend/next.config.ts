@@ -5,6 +5,11 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Uploads are capped at 10 MB by the backend; leave headroom for multipart overhead
+    // so a file at the cap is never silently truncated if it passes through proxy.ts.
+    proxyClientMaxBodySize: "12mb",
+  },
   turbopack: {
     rules: {
       "*.css": {

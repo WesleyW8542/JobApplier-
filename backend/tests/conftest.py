@@ -51,7 +51,7 @@ def migrated_db() -> str:
 
 
 @pytest.fixture
-def settings(migrated_db: str) -> Settings:
+def settings(migrated_db: str, tmp_path: Path) -> Settings:
     # _env_file=None: tests never read a developer's real .env
     return Settings(
         _env_file=None,
@@ -59,6 +59,7 @@ def settings(migrated_db: str) -> Settings:
         log_json=False,
         database_url=migrated_db,
         cors_origins=[ORIGIN],
+        storage_dir=tmp_path / "storage",  # uploads never touch the real storage folder
     )
 
 

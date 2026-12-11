@@ -4,7 +4,8 @@ An AI-assisted job discovery and application platform. It finds recently posted
 jobs, scores them against a candidate's confirmed profile, prepares applications with
 grounded, personalized answers, and asks the candidate whenever it isn't sure.
 
-> **Status: Milestone 2 of 17.** Accounts, sign-in and the candidate profile work end to end;
+> **Status: Milestone 3 of 17.** Accounts, the candidate profile, and resume/transcript upload
+> with reviewed auto-extraction work end to end;
 > features land milestone by milestone. See
 > [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
 
@@ -30,8 +31,8 @@ flowchart LR
 Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
 
 ## Tech stack
-Next.js 16 · TypeScript · Tailwind CSS 4 · Python 3.13 · FastAPI · Pydantic · PostgreSQL 17 + pgvector ·
-Redis · Playwright · Docker Compose · pytest
+Next.js 16 · TypeScript · Tailwind CSS 4 · Python 3.13 · FastAPI · Pydantic · SQLAlchemy · Alembic ·
+PostgreSQL 17 + pgvector · Redis · pypdf · python-docx · Playwright · Docker Compose · pytest
 
 ## Getting started (Windows 11)
 Prerequisites: Git, Python 3.12+, Node.js 20+, Docker Desktop.
@@ -68,4 +69,5 @@ never bypassed. Secrets are redacted from logs. See [docs/SECURITY.md](docs/SECU
 and [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Current limitations
-No document parsing, AI or automation yet (Milestones 3+). No password reset yet.
+No AI or automation yet (Milestones 4+). Extraction is rule-based (no OCR for scanned PDFs).
+No password reset yet.

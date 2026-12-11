@@ -51,7 +51,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init,
       credentials: "same-origin",
       cache: "no-store",
-      headers: { "Content-Type": "application/json", ...init.headers },
+      // FormData sets its own multipart Content-Type (with boundary).
+      headers: init.body instanceof FormData ? init.headers : { "Content-Type": "application/json", ...init.headers },
     });
   } catch {
     throw new ApiError(0, "Can’t reach the server. Is the backend running?");

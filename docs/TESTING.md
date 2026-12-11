@@ -26,6 +26,8 @@ npm run build
 |---|---|
 | Redaction | Parametrized synthetic secrets must never survive `redact()` |
 | Dedup | Fingerprint equivalence and non-equivalence cases |
+| Documents (M3) | Synthetic PDF and DOCX built in code (`tests/doc_factory.py`); bad-file rejection; storage in `tmp_path`; apply-merge rules |
+| Extraction (M3) | Synthetic resume and transcript text; false-positive traps (Spring semester, Go team) |
 | Auth (M2) | Cookie flags, hashing, lockout, enumeration resistance, CSRF, revocation |
 | User isolation (M2+) | Two clients and users; cross-user reads and writes must fail; client IDs ignored |
 | AI providers (M5) | Fake provider; recorded CLI outputs; no live calls in CI |

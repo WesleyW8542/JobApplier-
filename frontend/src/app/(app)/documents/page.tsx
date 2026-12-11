@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/planned-page";
+import { DocumentsManager } from "@/components/documents/documents-manager";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Documents" };
 
-export default function Page() {
+export default function DocumentsPage() {
   return (
-    <PlannedPage
-      href="/documents"
-      plannedFeatures={[
-        "Upload resumes, transcripts, cover letters",
-        "Multiple resume versions",
-        "Automatic parsing with PyMuPDF and python-docx",
-        "Review and correct extracted data",
-        "Preview, replace and delete",
-        "File type and size validation",
-      ]}
-    />
+    <>
+      <PageHeader
+        title="Documents"
+        description="Resumes, transcripts and cover letters. Uploads are read automatically, and you approve what goes into your profile."
+      />
+      <DocumentsManager />
+    </>
   );
 }
