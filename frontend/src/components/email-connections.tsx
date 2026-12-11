@@ -57,7 +57,7 @@ export function EmailConnections() {
           "Mailbox disconnected. To remove its consent grant, open your provider’s account permissions.");
       } else {
         const result = await api<{ status: string }>(`/email/${provider}/check`, { method: "POST" });
-        setNotice(result.status === "connected" ? "Connection verified." : "Provider consent expired. Reconnect to continue.");
+        setNotice(result.status === "connected" ? "Connection verified." : "Provider consent expired.");
       }
       setProviders(await api<ProviderState[]>("/email"));
     } catch (err) {
@@ -67,6 +67,10 @@ export function EmailConnections() {
     }
   }
 
+  const visibleProviders = providers?.filter(
+    ({ provider, connection }) => provider === "gmail" || connection !== null,
+  );
+
   return (
     <div className="space-y-4">
       {(notice || (outcome && Object.hasOwn(OUTCOMES, outcome))) && (
@@ -75,7 +79,7 @@ export function EmailConnections() {
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       {!providers && !error && <p role="status">Loading email connections…</p>}
       <div className="grid gap-4 md:grid-cols-2">
-        {providers?.map(({ provider, configured, connection }) => (
+        {visibleProviders?.map(({ provider, configured, connection }) => (
           <section key={provider} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex items-center gap-2">
               <Mail size={18} className="text-indigo-700" aria-hidden />
@@ -84,15 +88,17 @@ export function EmailConnections() {
             {connection ? (
               <div className="space-y-1 text-sm">
                 <p className="break-all font-medium">{connection.mailbox}</p>
-                <p className="text-slate-600">{connection.status === "connected" ? "Connected" : "Reconnect required"}</p>
+                <p className="text-slate-600">{connection.status === "connected" ? "Connected" : provider === "gmail" ? "Reconnect required" : "Connection expired"}</p>
               </div>
             ) : (
               <p className="text-sm text-slate-600">{configured ? "No mailbox connected." : "Set the OAuth client ID and secret in the server environment to connect."}</p>
             )}
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={control} disabled={busy !== null || !configured} onClick={() => act(provider, "connect")}>
-                {connection ? "Reconnect" : "Connect"} {NAMES[provider]}
-              </button>
+              {provider === "gmail" && (
+                <button type="button" className={control} disabled={busy !== null || !configured} onClick={() => act(provider, "connect")}>
+                  {connection ? "Reconnect" : "Connect"} Gmail
+                </button>
+              )}
               {connection && (
                 <>
                   <button type="button" className={control} disabled={busy !== null || !configured} onClick={() => act(provider, "check")}>

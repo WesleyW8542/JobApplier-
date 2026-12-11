@@ -126,7 +126,7 @@ and [docs/PRIVACY.md](docs/PRIVACY.md).
 ## Current limitations
 - **Practice targets only:** submission, portal registration and email verification use
   the local practice portal and a mock mailbox. No employer ATS adapter exists.
-- **Mailboxes:** Gmail and Outlook need your own OAuth app registrations. Recruitment
+- **Mailboxes:** New Gmail connections need your own OAuth app registration. Recruitment
   classification is rule-based and English-only.
 - **Search and extraction:** knowledge search is keyword-based. Extraction is rule-based and
   needs text in uploaded PDFs.

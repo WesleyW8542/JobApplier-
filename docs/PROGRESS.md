@@ -6,6 +6,7 @@ implemented; the 16–17 batch is awaiting owner review.
 
 ## Application email updates
 
+- Email Connections offers Gmail for new connections. Existing Outlook mailboxes can be disconnected.
 - Daily reports list recent submissions by role and company and identify practice submissions.
 - Urgent alerts include applications waiting for review and link to the Applications page.
   Outgoing email uses the configured SMTP service and the user's Reports preferences.
