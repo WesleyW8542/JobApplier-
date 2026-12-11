@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix a database lock that could stall Claude and ChatGPT sign-in checks.
+
 - Show representative intern roles next to each GitHub tracker's Follow button.
 
 - Recommend GitHub internship trackers by track and merge followed tracker results with

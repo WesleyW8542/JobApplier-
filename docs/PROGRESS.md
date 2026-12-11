@@ -4,6 +4,12 @@
 implemented; the 16–17 batch is awaiting owner review.
 **Next:** see "Beyond the roadmap" in HANDOFF.md.
 
+## AI sign-in
+
+- Provider checks release database locks before contacting the local CLI. The setup screen
+  now reports check failures and allows a retry.
+
+
 ## Internship tracker discovery
 
 - Jobs filters internships by track using feed categories and role titles. Sources recommends

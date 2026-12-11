@@ -6,6 +6,12 @@ _Last updated: 2026-12-11, end of Milestone 17._
 Milestones 1–15 are committed. The owner reviews and commits Milestones 16–17 manually.
 All roadmap milestones are implemented; anything further needs the owner's direction.
 
+## AI sign-in
+
+Provider checks commit the configuration row before awaiting the CLI. Keep this boundary
+when changing sign-in flows, since overlapping checks can otherwise block the event loop.
+
+
 ## Internship discovery
 
 Jobs offers an Internship track filter. Under Boards you follow, add GitHub feeds and

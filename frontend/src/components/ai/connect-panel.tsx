@@ -13,31 +13,25 @@ type Kind = (typeof ACCOUNTS)[number]["kind"];
 type State = "checking" | "connected" | "signed_out" | "waiting" | "not_installed" | "unavailable" | "error";
 
 const POLL_MS = 3000;
+const REQUEST_TIMEOUT_MS = 40_000;
 const POLL_LIMIT_MS = 5 * 60 * 1000;
 
 type Loaded = { byKind: Record<string, Provider>; settings: AISettings };
 
 async function load(): Promise<Loaded> {
-  const [list, settings] = await Promise.all([api<Provider[]>("/ai/providers"), api<AISettings>("/ai/settings")]);
+  const options = { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) };
+  const [list, settings] = await Promise.all([
+    api<Provider[]>("/ai/providers", options),
+    api<AISettings>("/ai/settings", options),
+  ]);
   return { byKind: Object.fromEntries(list.map((p) => [p.kind, p])), settings };
 }
 
-/** Checks the sign-in every few seconds until it's done or five minutes have passed. */
-function pollSignIn(kind: Kind, done: (signedIn: boolean) => void): ReturnType<typeof setInterval> {
-  const started = Date.now();
-  const timer = setInterval(async () => {
-    if (Date.now() - started > POLL_LIMIT_MS) {
-      clearInterval(timer);
-      done(false);
-      return;
-    }
-    const check = await api<CheckResult>(`/ai/providers/${kind}/check`, { method: "POST" }).catch(() => null);
-    if (check?.status === "connected") {
-      clearInterval(timer);
-      done(true);
-    }
-  }, POLL_MS);
-  return timer;
+function providerRequest(kind: Kind, action: "check" | "connect") {
+  return api<CheckResult>(`/ai/providers/${kind}/${action}`, {
+    method: "POST",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
 }
 
 /**
@@ -68,11 +62,13 @@ export function ConnectPanel({ onChanged }: { onChanged: () => void }) {
         setState(kind, "unavailable");
         continue;
       }
-      api<CheckResult>(`/ai/providers/${kind}/check`, { method: "POST" })
+      providerRequest(kind, "check")
         .then((r) => {
           if (r.status === "not_installed") setState(kind, "not_installed", p.setup);
           else if (r.status === "connected" && p.config?.enabled) setState(kind, "connected", r.detail);
-          else setState(kind, "signed_out", null);
+          else if (r.status === "connected" || r.status === "auth_required") {
+            setState(kind, "signed_out", r.detail);
+          } else setState(kind, "error", r.detail ?? "Could not check the sign-in.");
         })
         .catch(() => setState(kind, "error", "Couldn’t check the sign-in."));
     }
@@ -83,7 +79,10 @@ export function ConnectPanel({ onChanged }: { onChanged: () => void }) {
   useEffect(() => {
     load()
       .then(apply)
-      .catch((e) => setError(e instanceof Error ? e.message : "Couldn’t load AI settings."));
+      .catch((e) => {
+        setError(e instanceof Error ? e.message : "Couldn’t load AI settings.");
+        for (const { kind } of ACCOUNTS) setState(kind, "error", "Try signing in again.");
+      });
     const timers = polls.current;
     return () => Object.values(timers).forEach(clearInterval);
   }, [apply]);
@@ -92,7 +91,7 @@ export function ConnectPanel({ onChanged }: { onChanged: () => void }) {
     setError(null);
     setState(kind, "waiting", null);
     try {
-      const r = await api<CheckResult>(`/ai/providers/${kind}/connect`, { method: "POST" });
+      const r = await providerRequest(kind, "connect");
       if (r.status === "connected") {
         setState(kind, "connected", r.detail);
         onChanged();
@@ -102,18 +101,41 @@ export function ConnectPanel({ onChanged }: { onChanged: () => void }) {
         setState(kind, "not_installed", r.detail);
         return;
       }
+      if (r.status !== "login_started") {
+        setState(kind, "error", r.detail ?? "Could not start the sign-in.");
+        return;
+      }
       setState(kind, "waiting", r.detail);
-      // The sign-in happens in the CLI's own window and browser page; check until it's done.
       clearInterval(polls.current[kind]);
-      polls.current[kind] = pollSignIn(kind, async (signedIn) => {
-        if (!signedIn) {
+      const deadline = AbortSignal.timeout(POLL_LIMIT_MS);
+      let checking = false;
+      const timer = setInterval(async () => {
+        if (checking) return;
+        if (deadline.aborted) {
+          clearInterval(timer);
           setState(kind, "signed_out", "Sign-in wasn’t finished. Try again.");
           return;
         }
-        const done = await api<CheckResult>(`/ai/providers/${kind}/connect`, { method: "POST" });
-        setState(kind, done.status === "connected" ? "connected" : "signed_out", done.detail);
-        onChanged();
-      });
+        checking = true;
+        try {
+          const check = await providerRequest(kind, "check");
+          if (check.status === "auth_required") return;
+          clearInterval(timer);
+          if (check.status !== "connected") {
+            setState(kind, "error", check.detail ?? "Could not check the sign-in.");
+            return;
+          }
+          const done = await providerRequest(kind, "connect");
+          setState(kind, done.status === "connected" ? "connected" : "error", done.detail);
+          onChanged();
+        } catch (e) {
+          clearInterval(timer);
+          setState(kind, "error", e instanceof ApiError ? e.message : "Could not finish signing in.");
+        } finally {
+          checking = false;
+        }
+      }, POLL_MS);
+      polls.current[kind] = timer;
     } catch (e) {
       setState(kind, "error", e instanceof ApiError ? e.message : "Couldn’t start the sign-in.");
     }

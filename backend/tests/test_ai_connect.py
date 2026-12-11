@@ -1,12 +1,14 @@
 """Simple AI setup: "Log in" for Claude Code / Codex, bundled CLIs, and the daily budget."""
 
 import os
+import uuid
 from pathlib import Path
 
 import pytest
 
 from app.models.ai import AIUsageEvent
 from app.services.ai import login
+from app.services.ai import service as ai
 from app.services.ai.base import ProviderKind, ProviderNotInstalledError, ProviderStatus
 from app.services.ai.providers.cli import find_bundled
 from tests.conftest import register
@@ -43,6 +45,23 @@ def test_log_in_connects_when_already_signed_in(client, app, launched):
     claude = next(p for p in client.get("/api/ai/providers").json() if p["kind"] == "claude_code")
     assert claude["config"]["enabled"] is True
     assert client.post("/api/ai/test-run").json()["provider"] == "claude_code"
+
+
+@pytest.mark.parametrize("action", ["check", "connect"])
+def test_provider_config_is_committed_before_sign_in_check(client, app, action):
+    user = register(client, "ada@example.com")
+    fakes = _fake_router(app, {ProviderKind.CODEX: []})
+
+    async def check():
+        with app.state.sessionmaker() as db:
+            assert ai.get_config(db, uuid.UUID(user["id"]), ProviderKind.CODEX) is not None
+        return ProviderStatus.CONNECTED
+
+    fakes[ProviderKind.CODEX].check_connection = check
+    response = client.post(f"/api/ai/providers/codex/{action}")
+    assert response.status_code == 200
+    assert response.json()["status"] == "connected"
+
 
 
 def test_log_in_opens_the_cli_sign_in_when_signed_out(client, app, launched):

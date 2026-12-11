@@ -157,8 +157,9 @@ async def check_provider(
             detail="Only available when the app runs on your own computer.",
         )
     config = ai.get_or_create_config(db, ctx.user.id, provider_kind)
+    # Release any insert lock before awaiting the provider. Concurrent checks use this row.
+    db.commit()
     if info.needs_api_key and config.api_key_ciphertext is None:
-        db.commit()
         return CheckOut(status=ProviderStatus.AUTH_REQUIRED.value, detail="Add an API key first.")
     provider = _router(request).make_provider(config)
     models: list[str] = []
@@ -198,16 +199,21 @@ async def connect_provider(
             "Sign-in is only available when the app runs on your own computer.",
         )
     config = ai.get_or_create_config(db, ctx.user.id, provider_kind)
+    db.commit()
     provider = _router(request).make_provider(config)
     try:
         result = await provider.check_connection()
     except ProviderNotInstalledError:
-        db.commit()
         return CheckOut(status=ProviderStatus.NOT_INSTALLED.value, detail=info.setup)
     except ProviderError as exc:
         result = STATUS_FOR_REASON.get(reason_code(exc), ProviderStatus.CONNECTION_FAILED)
+        ai.mark_checked(db, config, result.value)
+        return CheckOut(status=result.value, detail=str(exc))
     if result is ProviderStatus.CONNECTED:
         config.enabled = True
+        ai.mark_checked(db, config, result.value)
+        return CheckOut(status=result.value, detail=getattr(provider, "detail", None))
+    if result is not ProviderStatus.AUTH_REQUIRED:
         ai.mark_checked(db, config, result.value)
         return CheckOut(status=result.value, detail=getattr(provider, "detail", None))
     executable = (
@@ -215,8 +221,15 @@ async def connect_provider(
         if provider_kind is ProviderKind.CLAUDE_CODE
         else settings.codex_path
     )
-    login.start_login(provider_kind, executable)
-    db.commit()
+    try:
+        login.start_login(provider_kind, executable)
+    except ProviderNotInstalledError:
+        return CheckOut(status=ProviderStatus.NOT_INSTALLED.value, detail=info.setup)
+    except OSError:
+        return CheckOut(
+            status=ProviderStatus.CONNECTION_FAILED.value,
+            detail=f"Could not open the {info.label} sign-in. Try signing in from its CLI.",
+        )
     return CheckOut(
         status="login_started",
         detail=f"Finish signing in to {info.label} in the window that opened.",
