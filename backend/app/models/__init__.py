@@ -1,6 +1,7 @@
 """SQLAlchemy models. Import everything here so Alembic sees all tables."""
 
 from app.models.ai import AIProviderConfig, AISettings, AIUsageEvent, ProviderSwitchEvent
+from app.models.application import Application, ApplicationEvent
 from app.models.base import Base
 from app.models.document import Document
 from app.models.jobs import Job, JobPreferences, JobSource, JobSourceRef
@@ -16,6 +17,8 @@ __all__ = [
     "ProviderSwitchEvent",
     "Answer",
     "AnswerVersion",
+    "Application",
+    "ApplicationEvent",
     "Base",
     "CandidateProfile",
     "Document",

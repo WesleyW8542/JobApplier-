@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     ai,
     answers,
+    applications,
     auth,
     documents,
     jobs,
@@ -22,3 +23,4 @@ api_router.include_router(answers.router, tags=["answers"])
 api_router.include_router(ai.router, tags=["ai"])
 api_router.include_router(jobs.router, tags=["jobs"])
 api_router.include_router(matches.router, tags=["matches"])
+api_router.include_router(applications.router, tags=["applications"])

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## 0.8.0 — Milestone 8: Application automation
+
+### Added
+
+- Prepare an application from Jobs and track its dry-run history in Applications.
+- Fill a local multi-step form from the candidate profile and attach the default résumé.
+- Review required fields and the latest screenshot. Chromium tests cover synthetic ATS forms.
+
+### Security
+
+- The browser only loads an in-memory preview. Form submissions and outbound page requests
+  are blocked. Drafts, events and screenshots are scoped to the session user.
+
 ## 0.7.0 — Milestone 7: Job matching
 ### Added
 - Eligibility checks for every job: sponsorship, U.S. citizenship, clearance, PhD, graduation

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, CircleAlert, Sparkles, XCircle } from "lucide-react";
+import { PrepareApplication } from "@/components/jobs/prepare-application";
 import { api, ApiError } from "@/lib/api";
 import { OUTCOME_LABELS, type Attempt } from "@/lib/ai";
 import { ELIGIBILITY_LABELS, RECOMMENDATION_LABELS, scoreTone, type MatchDetail } from "@/lib/jobs";
@@ -170,6 +171,7 @@ export function MatchPanel({ jobId, onChanged }: { jobId: string; onChanged: () 
         </button>
         <span className="text-xs text-slate-500">Uses your AI provider. Your name, contact details and work authorization are never sent.</span>
       </div>
+      <PrepareApplication key={jobId} jobId={jobId} />
       {error && (
         <p className="text-sm text-rose-600">
           {error.text}{" "}

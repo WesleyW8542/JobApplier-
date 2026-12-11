@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 7 (Claude Code)._
+_Last updated: 2026-12-11, end of Milestone 8._
 
 ## State
-Milestone 7 is implemented and verified, **not committed**. The owner reviews and commits
-manually. Do not start Milestone 8 until the owner says so.
+Milestones 1–7 are committed. The owner reviews and commits Milestone 8 manually.
+Wait for the owner's go-ahead before starting Milestone 9.
 
 ## Environment notes (Windows 11 dev box)
 - Docker Desktop running; `docker compose up -d` gives Postgres 17 + pgvector and Redis.
@@ -56,10 +56,24 @@ Tests inject `app.state.discovery_transport = FakeBoards().transport()`.
 `ai_score`, state). `job_matches` is per user; `discovery.list_jobs` outer-joins it with the
 user id in the join condition. The frontend calls `POST /api/matches/refresh` before listing.
 
-## Next recommended tasks (Milestone 8: Application automation)
-1. `applications` + `application_events` (unique user_id+job_id, idempotency key) + migration.
-2. Local mock ATS sites (Greenhouse/Lever/Ashby-like forms) served only by the test suite.
-3. Playwright runner: deterministic field mapping from the profile, uploads from Documents,
-   multi-step forms; dry run fills but never submits; screenshots for review.
-4. Applications page with status timeline; "Prepare application" from a job's match panel.
-5. SSRF guard for any user-supplied application URL before the browser opens it.
+## Application automation (M8) in brief
+
+- `services/applications/` contains the private draft and history service, the Playwright
+  runner and the local preview form. The API is under `/api/applications`.
+- Job visibility is checked when a draft is first created. Draft creation is unique per
+  user and job. A dry-run request UUID deduplicates retries for each application.
+- The runner opens only a trusted in-memory form in a fresh context. It fills confirmed
+  profile details, attaches the owner's default résumé and stops at the local review
+  screen. The latest screenshot is private and can contain profile details.
+- After pulling the milestone install the Python dependency using `pip install -e ".[dev]"`,
+  run `python -m playwright install --only-shell chromium`, then `alembic upgrade head`
+  from the backend virtual environment.
+
+## Next recommended tasks (Milestone 9: Answers and clarifications)
+
+1. Use `services/knowledge/retrieval.py` and the answer library to gather evidence for
+   unanswered application questions.
+2. Generate structured answers through the AI router. Verify citations and put uncertain
+   or sensitive questions in the Clarifications inbox.
+3. Persist approved answers with provenance and resume the application dry run.
+4. Test with fake providers. Verify a real provider after the owner configures one.

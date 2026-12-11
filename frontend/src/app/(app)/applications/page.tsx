@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/planned-page";
+import { Suspense } from "react";
+import { ApplicationsWorkspace } from "@/components/applications-workspace";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Applications" };
 
-export default function Page() {
+export default function ApplicationsPage() {
   return (
-    <PlannedPage
-      href="/applications"
-      plannedFeatures={[
-        "Table and Kanban views",
-        "Statuses from Discovered to Offer",
-        "Generated answers and documents used",
-        "Submission confirmations",
-        "Per-application activity log",
-        "Duplicate-submission protection",
-      ]}
-    />
+    <>
+      <PageHeader
+        title="Applications"
+        description="Review your local dry runs and application history."
+      />
+      <Suspense fallback={<p role="status">Loading applications…</p>}>
+        <ApplicationsWorkspace />
+      </Suspense>
+    </>
   );
 }

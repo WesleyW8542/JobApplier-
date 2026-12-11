@@ -176,3 +176,23 @@ uploads, exports, browser state and `.env`.
 Kept the `create-next-app` defaults (`cacheComponents`, Turbopack, Tailwind 4). Live
 backend data is fetched in client components until auth lands (M2), so static pages stay
 prerendered.
+
+### D22 — Playwright dry runs use a trusted local form (M8)
+
+Python Playwright runs headless Chromium in an isolated, non-persistent context.
+The runner fulfils the fixed preview URL from memory and aborts other page requests.
+It blocks service workers and sets a content security policy that disallows form
+submission and external resources. Job and user-supplied URLs never enter the
+runner. This keeps the dry-run browser away from employer portals and removes the
+need to resolve or validate a remote target in this milestone.
+
+The runner fills known fields from the owner's confirmed profile and attaches that
+owner's default résumé directly from Documents. Required values without a known
+answer remain blank for review. PostgreSQL records one draft per owner and job,
+a timeline with retry deduplication, and the latest screenshot for authorized review.
+The test suite provides synthetic ATS variants in memory. The app uses a generic
+local preview for every job.
+
+Playwright references [network routing](https://playwright.dev/python/docs/network),
+[file inputs](https://playwright.dev/python/docs/input), and
+[Chromium installation](https://playwright.dev/python/docs/browsers).

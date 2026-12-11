@@ -1,6 +1,6 @@
 [project]
 name = "jobapplier-backend"
-version = "0.7.0"
+version = "0.8.0"
 description = "Backend API and workers for JobApplier, an AI-assisted job discovery and application platform."
 license = "MIT"
 requires-python = ">=3.12"
@@ -20,6 +20,7 @@ dependencies = [
     "cryptography>=44",
     "jsonschema>=4.23",
     "httpx>=0.28",
+    "playwright>=1.51,<2",
     "anthropic>=2.20",
     "openai>=3.60",
     "google-genai>=3.9",

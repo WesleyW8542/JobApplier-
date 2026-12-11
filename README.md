@@ -4,12 +4,13 @@ An AI-assisted job discovery and application platform. It finds recently posted
 jobs, scores them against a candidate's confirmed profile, prepares applications with
 grounded, personalized answers, and asks the candidate whenever it isn't sure.
 
-> **Status: Milestone 7 of 17.** Accounts, the candidate profile, resume/transcript upload
+> **Status: Milestone 8 of 17.** Accounts, the candidate profile, resume/transcript upload
 > with reviewed auto-extraction, a searchable Markdown knowledge base with an answer library,
 > interchangeable AI providers (your own Claude Code/Codex plan, API keys or local models),
-> job discovery from public job boards you follow, and explained match scoring
-> work end to end;
-> features land milestone by milestone. See
+> job discovery from public job boards you follow, explained match scoring, and local application
+> previews
+> work end to end.
+> See
 > [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
 
 ## Planned features
@@ -50,6 +51,7 @@ docker compose up -d                 # Postgres + Redis
 cd backend
 py -3.13 -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
+.\.venv\Scripts\python -m playwright install --only-shell chromium
 .\.venv\Scripts\alembic upgrade head                      # create tables
 .\.venv\Scripts\python -m uvicorn app.main:app --reload    # http://localhost:8000/api/docs
 
@@ -57,6 +59,13 @@ cd ..\frontend
 npm install
 npm run dev                          # http://localhost:3000 → create an account
 ```
+
+## Run an application preview
+
+Save your candidate profile and upload a résumé in Documents. Open a job from a board
+in Jobs, select **Prepare application**, and choose **Run local preview** on the Applications
+page. You can review the screenshot, missing fields and activity there. The preview uses a
+local form and never submits an application.
 
 ## Testing
 ```powershell
@@ -76,6 +85,6 @@ and [docs/PRIVACY.md](docs/PRIVACY.md).
 (MIT, BSD, Apache-2.0); see [docs/DECISIONS.md](docs/DECISIONS.md) D14 on avoiding AGPL.
 
 ## Current limitations
-AI providers are wired up but no feature uses them yet (matching in M7, answers in M9). No
-automation yet. Knowledge search is keyword-based. Extraction is rule-based (no OCR for scanned PDFs).
-No password reset yet.
+Application previews use a local form. Live employer forms and generated application answers
+are future work. Knowledge search is keyword-based. Extraction is rule-based and requires
+text in uploaded PDFs. Password reset is planned.

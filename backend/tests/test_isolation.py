@@ -234,3 +234,37 @@ def test_job_matches_are_private_per_user(app):
     assert alice.get(f"/api/matches/{jid}").json()["state"] == "saved"
     assert alice.get("/api/jobs?saved_only=true").json()["total"] == 1
     assert bob.get("/api/jobs?saved_only=true").json()["total"] == 0
+
+
+def test_application_drafts_events_and_screenshots_are_private(app, monkeypatch):
+    import uuid
+
+    from app.services.applications import browser
+    from tests.discovery_fixtures import FakeBoards
+    from tests.test_jobs_api import H, add, fetch
+
+    app.state.discovery_transport = FakeBoards().transport()
+    alice, bob, logged_out = make_client(app), make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    fetch(alice, add(alice, "ashby")["id"])
+    job_id = alice.get("/api/jobs").json()["items"][0]["id"]
+    prepare = f"/api/applications/by-job/{job_id}"
+    assert bob.post(prepare, headers=H).status_code == 404
+    application_id = alice.post(prepare, headers=H).json()["id"]
+    path = f"/api/applications/{application_id}"
+
+    monkeypatch.setattr(browser, "run_preview", lambda *args: browser.PreviewResult(b"image", [], False))
+    run = {"request_id": str(uuid.uuid4())}
+    assert alice.post(f"{path}/dry-run", headers=H, json=run).json()["status"] == "preview_ready"
+    assert bob.get("/api/applications").json() == []
+    assert bob.get(path).status_code == 404
+    assert bob.get(f"{path}/screenshot").status_code == 404
+    assert bob.post(f"{path}/dry-run", headers=H, json=run).status_code == 404
+    assert logged_out.get(f"{path}/screenshot").status_code == 401
+
+    add(bob, "ashby")
+    bob_draft = bob.post(prepare, headers=H).json()
+    assert bob_draft["id"] != application_id
+    assert [event["status"] for event in bob_draft["events"]] == ["draft"]
+    assert alice.get(f"{path}/screenshot").content == b"image"

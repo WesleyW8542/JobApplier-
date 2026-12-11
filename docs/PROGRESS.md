@@ -1,7 +1,7 @@
 # Progress
 
-**Current milestone:** 7, Job matching: complete, awaiting owner review and commit.
-**Next:** 8, Application automation (Playwright, local mock ATS sites, dry run).
+**Current milestone:** 8, Application automation, awaiting owner review and commit.
+**Next:** 9, Grounded answers and clarifications.
 
 ## Done
 ### Milestone 1: Foundation (commit `af0b799`)
@@ -58,7 +58,7 @@ docs, Docker Compose.
 - `/api/jobs` (list with filters and paging, detail), sources CRUD + fetch, preferences
 - Job Discovery page: jobs, boards you follow, preferences
 
-### Milestone 7: Job matching
+### Milestone 7: Job matching (commit `9564dd4`)
 - `job_matches` (per user) + `job_preferences.min_score`
 - Eligibility checks from posting patterns vs. explicit profile answers (unanswered = review)
 - Rules score with breakdown and limited-evidence handling; incremental refresh by input hash
@@ -67,11 +67,19 @@ docs, Docker Compose.
 - Jobs page: score badges, best-match sort, Recommended/Saved filters, save/hide, match
   panel in the job drawer, score-this-page with AI
 
+### Milestone 8: Application automation
+- Create a private, idempotent draft from a job and review its dry-run status and history.
+- A Playwright dry run fills known profile fields and attaches the default résumé to a
+  local multi-step preview. Missing required fields are shown for review.
+- The latest screenshot is owner-only. The runner uses an in-memory preview and blocks
+  page requests to other destinations. Tests cover synthetic Greenhouse-, Lever- and
+  Ashby-style forms, duplicate requests, failure recovery and user isolation.
+
 ## Test status
-Backend: 223 passing (matching units 21, matches API 7, discovery units 30, jobs API 12, AI adapters 18, AI router 14, AI API 9,
-crypto/prompting 4, isolation 13, knowledge 29, answers 6, documents 15, extraction 10, auth 12, profile 6, plus M1),
+Backend: 230 passing (M8 browser and application API 6, matching units 21, matches API 7, discovery units 30, jobs API 12, AI adapters 18, AI router 14, AI API 9,
+crypto/prompting 4, isolation 14, knowledge 29, answers 6, documents 15, extraction 10, auth 12, profile 6, plus M1),
 ruff clean. Tests run
-against `jobapplier_test`, built via the real migrations. Frontend: lint, typecheck and build
+against `jobapplier_test`, built via the real migrations. Chromium also verified the M8 workflow through Next.js and FastAPI with synthetic data, from the Jobs drawer to the Applications screenshot and activity timeline. Frontend: lint, typecheck and build
 passing. End-to-end auth and profile flow verified through the Next.js proxy (M2), and
 document upload, extract, apply and download against a live backend (M3), and vault import,
 search and answer suggestions against a live backend with the example vault (M4), and AI
@@ -82,7 +90,10 @@ match refresh, sorting, filters and state against 4,157 real postings (M7; AI sc
 with a fake provider only, as no real provider is configured on the dev box).
 
 ## Known issues / limitations
-- No browser-level (Playwright) UI tests yet; UI was verified by build and HTTP checks.
+- The M8 browser runner works with trusted local forms. Live ATS compatibility and
+  submitting an application are outside the current workflow.
+- The latest preview screenshot can contain profile details and the résumé filename.
+  It is kept in the application row, with the same at-rest protection as the profile.
 - No password reset or email verification for our own accounts yet (needs email sending, M15).
 - Lockout is per account (a known email can be locked out temporarily); per-IP limits come in M17.
 - Header "Dry run" badge is static until per-user modes (M14).
