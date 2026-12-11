@@ -18,7 +18,13 @@ Connect via official OAuth. Setup instructions are in [EMAIL_SETUP.md](EMAIL_SET
   Only minimal recruitment snippets may go to AI for classification, and never verification mail.
 - Stored for recruitment tracking: category, company, dates, actions, deep link. No full bodies.
 
-## Registration verification flow (M12)
+## Registration verification
+
+The local practice portal uses a synthetic inbox to test one-time signup codes. A connected
+Gmail or Outlook inbox currently supports recruitment tracking. Real employer verification
+requires configuring a specific supported portal and authorization for account creation.
+
+### Requirements for a real portal
 1. Registration creates a `verification_task` (expected sender domain, recipient, start time, expiry).
 2. Poll with bounded backoff until expiry.
 3. Accept a message only if the sender domain matches the portal's domain allowlist, the recipient

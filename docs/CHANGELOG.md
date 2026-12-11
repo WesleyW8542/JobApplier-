@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- List recent applications in daily reports and alert users when a draft needs review.
+
 - Fix a database lock that could stall Claude and ChatGPT sign-in checks.
 
 - Show representative intern roles next to each GitHub tracker's Follow button.

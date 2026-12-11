@@ -9,6 +9,7 @@ from pydantic import SecretStr
 from sqlalchemy import select, update
 
 from app.models.ai import AIUsageEvent
+from app.models.application import Application, ApplicationEvent
 from app.models.automation import TaskRun
 from app.models.report import NotificationSettings
 from app.services.automation import queue
@@ -259,6 +260,39 @@ def test_mail_refuses_plaintext_to_remote_servers():
         mailer.send(plain, "ada@example.com", "s", "b")
     unset = Settings(_env_file=None)
     assert mailer.configured(unset) is False
+
+
+def test_review_alert_and_submission_report_use_the_application_state(client, app):
+    ctx = setup_activity(client, app)
+    user_id = ctx["user_id"]
+    application_id = uuid.UUID(ctx["application"]["id"])
+    client.get("/api/reports/settings")
+    with app.state.sessionmaker() as db:
+        application = db.get(Application, application_id)
+        application.status = "preview_ready"
+        db.add(
+            ApplicationEvent(user_id=user_id, application_id=application_id, status="preview_ready")
+        )
+        db.commit()
+        assert reports.tick(db) == 1
+
+    assert run_pending(ctx_for(app), app.state.sessionmaker) == 1
+    alert = next(r for r in client.get("/api/reports").json() if r["kind"] == "urgent")
+    detail = client.get(f"/api/reports/{alert['id']}").json()
+    assert "1 application ready for review" in detail["subject"]
+    assert ctx["job"]["title"] in detail["body_text"]
+    assert "/applications" in detail["body_text"]
+    assert QUESTION not in detail["body_text"]
+
+    with app.state.sessionmaker() as db:
+        application = db.get(Application, application_id)
+        application.status = "submitted"
+        application.submitted_at = queue.now()
+        application.submission_target = "practice"
+        db.commit()
+
+    preview = client.post("/api/reports/preview", headers=H).json()
+    assert f"Practice submission — {ctx['job']['title']}" in preview["body_text"]
 
 
 def test_urgent_alerts_are_rate_limited_and_leave_out_the_question(client, app):

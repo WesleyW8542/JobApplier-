@@ -6,6 +6,14 @@ _Last updated: 2026-12-11, end of Milestone 17._
 Milestones 1–15 are committed. The owner reviews and commits Milestones 16–17 manually.
 All roadmap milestones are implemented; anything further needs the owner's direction.
 
+## Application email updates
+
+Configure incoming mailbox OAuth and outgoing SMTP separately using EMAIL_SETUP.md.
+Reports include recent submission details and send review alerts via the existing worker.
+Automatic registration verification is wired to the practice portal. Real employer
+verification requires a portal-specific integration and authorization.
+
+
 ## AI sign-in
 
 Provider checks commit the configuration row before awaiting the CLI. Keep this boundary

@@ -4,6 +4,13 @@
 implemented; the 16–17 batch is awaiting owner review.
 **Next:** see "Beyond the roadmap" in HANDOFF.md.
 
+## Application email updates
+
+- Daily reports list recent submissions by role and company and identify practice submissions.
+- Urgent alerts include applications waiting for review and link to the Applications page.
+  Outgoing email uses the configured SMTP service and the user's Reports preferences.
+
+
 ## AI sign-in
 
 - Provider checks release database locks before contacting the local CLI. The setup screen

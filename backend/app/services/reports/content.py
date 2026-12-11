@@ -81,6 +81,36 @@ def _jobs(db: Session, user_id: uuid.UUID, start: datetime, end: datetime) -> di
     }
 
 
+def application_reviews_since(since: datetime):
+    return (
+        select(ApplicationEvent.application_id)
+        .where(
+            ApplicationEvent.user_id == Application.user_id,
+            ApplicationEvent.application_id == Application.id,
+            ApplicationEvent.status.in_(REVIEW_STATUSES),
+            ApplicationEvent.created_at > since,
+        )
+        .correlate(Application)
+    )
+
+
+def pending_reviews(
+    db: Session, user_id: uuid.UUID, since: datetime, until: datetime
+) -> list[dict[str, str]]:
+    rows = db.execute(
+        select(Job.title, Job.company)
+        .select_from(Application)
+        .join(Job, Job.id == Application.job_id)
+        .where(
+            Application.user_id == user_id,
+            Application.status.in_(REVIEW_STATUSES),
+            application_reviews_since(since).where(ApplicationEvent.created_at <= until).exists(),
+        )
+        .order_by(Application.updated_at.desc(), Application.id)
+    )
+    return [{"title": clean(row.title), "company": clean(row.company)} for row in rows]
+
+
 def _applications(
     db: Session, user_id: uuid.UUID, start: datetime, end: datetime
 ) -> dict[str, Any]:
@@ -109,10 +139,31 @@ def _applications(
         )
         or 0
     )
+    recent_submissions = db.execute(
+        select(Job.title, Job.company, Application.submission_target)
+        .select_from(Application)
+        .join(Job, Job.id == Application.job_id)
+        .where(
+            Application.user_id == user_id,
+            Application.status == "submitted",
+            Application.submitted_at >= start,
+            Application.submitted_at < end,
+        )
+        .order_by(Application.submitted_at.desc(), Application.id)
+        .limit(LIST_ITEMS)
+    )
     return {
         "events": {s: n for s, n in events},
         "awaiting_review": awaiting,
         "submitted": submitted,
+        "recent_submissions": [
+            {
+                "title": clean(row.title),
+                "company": clean(row.company),
+                "practice": row.submission_target == "practice",
+            }
+            for row in recent_submissions
+        ],
     }
 
 
@@ -319,7 +370,11 @@ def render_daily(content: dict[str, Any], app_url: str) -> str:
     lines.append(f"- {_plural(apps['awaiting_review'], 'draft')} waiting for your review")
     for status, n in sorted(apps["events"].items()):
         lines.append(f"- {status.replace('_', ' ')}: {n}")
-    lines.append("- Nothing is submitted without your approval.")
+    for item in apps.get("recent_submissions", []):
+        label = "Practice submission" if item["practice"] else "Submitted"
+        lines.append(f"- {label} — {item['title']} at {item['company']}")
+    if apps["awaiting_review"]:
+        lines.append(f"Review drafts: {app_url.rstrip('/')}/applications")
     lines += ["", "QUESTIONS WAITING FOR YOU"]
     lines.append(f"- {clar['pending']} pending")
     for item in clar["items"]:
@@ -365,6 +420,8 @@ def urgent_subject(content: dict[str, Any]) -> str:
         subject = f"{_plural(content['pending'], 'application question')} {verb} your answer"
         if mail:
             subject += f", {_plural(len(mail), 'recruitment update')}"
+    elif reviews := content.get("reviews"):
+        subject = f"{_plural(len(reviews), 'application')} ready for review"
     else:
         verb = "needs" if len(mail) == 1 else "need"
         subject = f"{_plural(len(mail), 'recruitment update')} {verb} attention"
@@ -381,6 +438,14 @@ def render_urgent(content: dict[str, Any], app_url: str) -> str:
         if content["pending"] > len(content["items"]):
             lines.append(f"- and {content['pending'] - len(content['items'])} more")
         lines += ["", f"Answer them: {base}/clarifications", ""]
+    reviews = content.get("reviews") or []
+    if reviews:
+        lines += ["Applications ready for your review", ""]
+        for review in reviews[:LIST_ITEMS]:
+            lines.append(f"- {review['title']} at {review['company']}")
+        if len(reviews) > LIST_ITEMS:
+            lines.append(f"- and {len(reviews) - LIST_ITEMS} more")
+        lines += ["", f"Review applications: {base}/applications", ""]
     mail = content.get("messages") or []
     if mail:
         lines += ["New recruitment mail that needs attention:", ""]

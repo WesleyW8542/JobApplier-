@@ -43,6 +43,18 @@ set `EMAIL_OAUTH_ORIGIN` and add the same origin to `CORS_ORIGINS`.
 [Microsoft authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) ·
 [Microsoft redirect URI rules](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url)
 
+## Send application updates and review alerts
+
+Set `SMTP_HOST`, `SMTP_FROM`, and your mail service's port and credentials in the gitignored
+root `.env`. Use STARTTLS on port 587 or implicit TLS on port 465 as required by your
+mail service. Restart the backend and background worker to load the settings.
+
+On **Reports**, turn on **Daily report** and the application alert option. Select
+**Also email them to** to enable delivery to your JobApplier account email. The daily
+message lists recent submissions and any drafts waiting for review. Alerts link to the
+Applications page. Read-only Gmail and Outlook consent is used for incoming messages.
+
+
 Gmail disconnect attempts to revoke the grant before deleting JobApplier’s tokens.
 Outlook disconnect deletes JobApplier’s tokens locally. To remove the Microsoft
 consent grant too, remove JobApplier from your Microsoft account or work account’s

@@ -1,7 +1,8 @@
 """Report settings, scheduling, generation and delivery.
 
 The worker's tick queues a ``daily_report`` task when a user's local report hour arrives and
-an ``urgent_alert`` task when new questions are waiting (at most one alert an hour). Both go
+an ``urgent_alert`` task for reviews, questions, or recruitment updates (at most once an hour).
+Both go
 through the same Postgres queue as automation, keyed so a report is built once per period.
 """
 
@@ -15,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.models.application import Application
 from app.models.automation import TaskRun
 from app.models.clarification import Clarification
 from app.models.recruitment import RecruitmentMessage
@@ -109,10 +111,21 @@ def tick(db: Session, at: datetime | None = None) -> int:
         RecruitmentMessage.created_at
         > func.coalesce(NotificationSettings.last_alert_check_at, NotificationSettings.created_at),
     )
+    new_review = exists().where(
+        Application.user_id == NotificationSettings.user_id,
+        Application.status.in_(build.REVIEW_STATUSES),
+        build.application_reviews_since(
+            func.coalesce(NotificationSettings.last_alert_check_at, NotificationSettings.created_at)
+        )
+        .correlate(NotificationSettings)
+        .exists(),
+    )
     waiting = list(
         db.scalars(
             select(NotificationSettings)
-            .where(NotificationSettings.urgent_alerts.is_(True), new_question | new_mail)
+            .where(
+                NotificationSettings.urgent_alerts.is_(True), new_question | new_mail | new_review
+            )
             .with_for_update(skip_locked=True)
         )
     )
@@ -220,8 +233,9 @@ def generate_urgent(
 ) -> Report | None:
     data = build.pending_clarifications(db, user_id, since=since)
     data["messages"] = build.urgent_mail(db, user_id, since)
-    if data["pending"] == 0 and not data["messages"]:
-        return None  # answered before the alert went out
+    data["reviews"] = build.pending_reviews(db, user_id, since, until)
+    if data["pending"] == 0 and not data["messages"] and not data["reviews"]:
+        return None  # Nothing still needs attention.
     return _store(
         db,
         user_id,

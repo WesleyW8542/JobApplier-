@@ -114,7 +114,7 @@ function SettingsForm({ status, onSaved }: { status: SettingsStatus; onSaved: ()
       </div>
       <label className="flex items-center gap-2 text-sm text-slate-900">
         <input type="checkbox" checked={form.urgent_alerts} onChange={(e) => set("urgent_alerts", e.target.checked)} />
-        Alert me when an application question needs my answer (at most once an hour)
+        Alert me about applications to review, questions, and recruitment updates (at most once an hour)
       </label>
       <label className="flex items-center gap-2 text-sm text-slate-900">
         <input
