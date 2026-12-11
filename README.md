@@ -14,7 +14,7 @@ grounded, personalized answers, and asks the candidate whenever it isn't sure.
   - an accounts and candidate profile;
   - résumé and transcript upload, with extraction you review before anything is saved;
   - a Markdown knowledge base and an answer library.
-- **Job discovery** from boards you follow (Greenhouse, Lever, Ashby, public internship
+- **Job discovery** from boards you follow (Greenhouse, Lever, Ashby, and the Simplify and Jobright internship
   lists), deduplicated, with posting-date confidence.
 - **Hybrid matching:** deterministic eligibility checks first, optional AI reasoning second,
   explained 0–100 scores.

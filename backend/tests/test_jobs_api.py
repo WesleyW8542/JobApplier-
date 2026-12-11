@@ -207,3 +207,16 @@ def test_preferences_round_trip_and_matching(client, boards):
 
     bad = client.put("/api/jobs/preferences", json={**prefs, "max_age_days": 0}, headers=H)
     assert bad.status_code == 422
+
+
+def test_jobright_list_can_be_followed(client, boards):
+    register(client, "alice@example.com")
+    source = add(
+        client, "jobright", "https://github.com/jobright-ai/2026-Software-Engineer-Internship"
+    )
+    assert source["identifier"] == "2026-Software-Engineer-Internship"
+    fetch(client, source["id"])
+    jobs = client.get("/api/jobs?employment_type=internship").json()
+    assert jobs["total"] == 3
+    assert client.get("/api/jobs?remote=true").json()["total"] == 1
+    assert {j["company"] for j in jobs["items"]} == {"Example Labs", "Sample Co"}

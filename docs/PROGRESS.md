@@ -54,6 +54,7 @@ docs, Docker Compose.
 ### Milestone 6: Job discovery (commit `73681f5`)
 - `jobs` + `job_source_refs` (shared public data), `job_sources` + `job_preferences` (per user)
 - Adapters: Greenhouse, Lever, Ashby public APIs and SimplifyJobs GitHub lists, on fixed hosts
+  (Jobright's public GitHub lists added after M17)
   with bounded fetches; HTML to plain text; employment type and remote detection
 - Upsert with cross-source dedup, close/reopen on delisting, 10-minute shared cooldown
 - `/api/jobs` (list with filters and paging, detail), sources CRUD + fetch, preferences
@@ -153,7 +154,7 @@ docs, Docker Compose.
 - Deployment guide, security review with known gaps, final README.
 
 ## Test status
-Backend: 325 passing (M13: 11 + 1 isolation; M14: 14 + 1; M15: 12 + 1; M16: 19 + 1; M17: 12) against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
+Backend: 334 passing (M13: 11 + 1 isolation; M14: 14 + 1; M15: 12 + 1; M16: 19 + 1; M17: 12) against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
 The Windows Credential Manager probe used a temporary synthetic entry. Gmail and Outlook OAuth
 were tested against mocks. Chromium verified synthetic registration, email verification, login,
 challenge pauses, encrypted session reuse, and isolation. A browser walkthrough through
@@ -193,7 +194,7 @@ with a fake provider only at that milestone).
 - Daily caps count tasks created since midnight UTC, not in the user's time zone.
 - Eligibility patterns are English-only and conservative: unusual phrasing can be missed, so
   the posting itself remains the authority. Clearances aren't tracked at all.
-- List-only sources (Simplify) have no descriptions, so their scores rest on title, type and
+- List-only sources (Simplify, Jobright) have no descriptions, so their scores rest on title, type and
   location; the UI flags these as limited evidence.
 - First match refresh for a large list takes ~1.5 s in the request; later refreshes only
   recompute changes. AI scoring is one request per job, started by the user.

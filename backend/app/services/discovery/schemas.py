@@ -14,6 +14,7 @@ class SourceKind(StrEnum):
     lever = "lever"
     ashby = "ashby"
     simplify = "simplify"
+    jobright = "jobright"
 
 
 Term = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

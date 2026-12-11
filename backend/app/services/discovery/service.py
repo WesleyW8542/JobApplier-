@@ -23,6 +23,7 @@ from app.services.discovery.schemas import PreferencesIO, SourceKind
 from app.services.discovery.sources.ashby import AshbyAdapter
 from app.services.discovery.sources.common import SourceError
 from app.services.discovery.sources.greenhouse import GreenhouseAdapter
+from app.services.discovery.sources.jobright import JobrightAdapter
 from app.services.discovery.sources.lever import LeverAdapter
 from app.services.discovery.sources.simplify import SimplifyAdapter
 
@@ -37,6 +38,7 @@ ADAPTERS: dict[str, type[JobSourceAdapter]] = {
     "lever": LeverAdapter,
     "ashby": AshbyAdapter,
     "simplify": SimplifyAdapter,
+    "jobright": JobrightAdapter,
 }
 
 # Board names are path segments on a fixed host: no slashes, no query, can't start with a dot.
@@ -47,12 +49,16 @@ _HOSTS = {
     "lever": {"jobs.lever.co"},
     "ashby": {"jobs.ashbyhq.com"},
     "simplify": {"github.com"},
+    "jobright": {"github.com"},
 }
+# GitHub-hosted lists: the owner is fixed, the user picks only the repository.
+_GITHUB_OWNERS = {"simplify": "simplifyjobs", "jobright": "jobright-ai"}
 _EXAMPLES = {
     "greenhouse": "https://job-boards.greenhouse.io/examplecorp",
     "lever": "https://jobs.lever.co/examplecorp",
     "ashby": "https://jobs.ashbyhq.com/examplecorp",
     "simplify": "https://github.com/SimplifyJobs/Summer2027-Internships",
+    "jobright": "https://github.com/jobright-ai/2026-Software-Engineer-Internship",
 }
 
 
@@ -73,14 +79,14 @@ def parse_identifier(kind: SourceKind | str, raw: str) -> str:
         segments = [s for s in parts.path.split("/") if s]
         if kind == "greenhouse" and segments[:2] == ["embed", "job_board"]:
             segments = parse_qs(parts.query).get("for", [])[:1]
-        if kind == "simplify":
-            if len(segments) < 2 or segments[0].lower() != "simplifyjobs":
+        if kind in _GITHUB_OWNERS:
+            if len(segments) < 2 or segments[0].lower() != _GITHUB_OWNERS[kind]:
                 raise bad
             segments = segments[1:]
         if not segments:
             raise bad
         value = segments[0]
-    if kind == "simplify":
+    if kind in _GITHUB_OWNERS:
         if not _REPO.fullmatch(value):
             raise bad
         return value

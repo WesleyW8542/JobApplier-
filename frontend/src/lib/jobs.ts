@@ -1,6 +1,6 @@
 /** Mirrors backend/app/services/discovery/schemas.py. */
 
-export type SourceKind = "greenhouse" | "lever" | "ashby" | "simplify";
+export type SourceKind = "greenhouse" | "lever" | "ashby" | "simplify" | "jobright";
 export type EmploymentType = "internship" | "full_time" | "part_time" | "contract" | "temporary";
 
 export type JobSource = {
@@ -76,9 +76,14 @@ export const SOURCE_INFO: Record<SourceKind, { label: string; placeholder: strin
     help: "A company's Ashby careers page, or just its name.",
   },
   simplify: {
-    label: "Internship list (GitHub)",
+    label: "Simplify internship list",
     placeholder: "Summer2027-Internships",
     help: "A public SimplifyJobs internship list on GitHub, e.g. Summer2027-Internships.",
+  },
+  jobright: {
+    label: "Jobright list",
+    placeholder: "2026-Software-Engineer-Internship",
+    help: "A public jobright-ai list on GitHub, e.g. 2026-Software-Engineer-Internship or 2026-Data-Analysis-Internship.",
   },
 };
 

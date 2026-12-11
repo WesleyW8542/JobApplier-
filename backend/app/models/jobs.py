@@ -53,7 +53,7 @@ class JobSourceRef(UUIDPrimaryKey, Base):
     )
 
     job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
-    source: Mapped[str] = mapped_column(String(20))  # greenhouse | lever | ashby | simplify
+    source: Mapped[str] = mapped_column(String(20))  # greenhouse | lever | ashby | simplify | jobright
     board: Mapped[str] = mapped_column(String(200))  # board token / company slug / list name
     source_job_id: Mapped[str] = mapped_column(String(200))
     url: Mapped[str] = mapped_column(String(2000))

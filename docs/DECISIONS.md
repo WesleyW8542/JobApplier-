@@ -96,6 +96,16 @@ inferred from when we first saw a job. Descriptions are stored as plain text.
 The SimplifyJobs repo publishes no license file; we read its public data for personal job
 searching and link back to the original postings.
 
+**Addendum (post-M17): Jobright lists.**
+- **Source:** the public `jobright-ai/<list>` GitHub repositories, read as one README per
+  list. The owner and host are fixed, and the user picks only the repository name.
+- **Parsing:** the Markdown table is parsed defensively. Only `https://jobright.ai/jobs/info/<id>`
+  links are kept, with tracking parameters stripped, and every cell is cleaned and capped.
+- **Dates:** the README gives month and day only, so the year is inferred and the date is
+  labelled `inferred`, not `verified`.
+- **Out of scope:** jobright.ai itself (its site and app) is never fetched or scraped. The
+  job link opens Jobright's page for the posting, not the employer's portal.
+
 ### D21 — Job matching: deterministic checks, rules score, optional grounded AI — Accepted (M7)
 Matching runs in three layers. (1) Eligibility checks read the posting with conservative
 patterns (no sponsorship, U.S. citizenship, clearance, PhD, graduation years, closed listing,

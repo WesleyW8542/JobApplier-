@@ -21,20 +21,20 @@ class SourceError(Exception):
     """Message is safe to show to the user."""
 
 
-async def fetch_json(
+async def _fetch(
     url: str,
-    *,
-    transport: httpx.AsyncBaseTransport | None = None,
-    max_bytes: int = DEFAULT_MAX_BYTES,
-    timeout: float = 30.0,
-) -> object:
-    """GET a JSON document from a fixed public endpoint. No redirects, bounded size."""
+    accept: str,
+    transport: httpx.AsyncBaseTransport | None,
+    max_bytes: int,
+    timeout: float,
+) -> bytes:
+    """GET from a fixed public endpoint. No redirects, bounded size."""
     try:
         async with httpx.AsyncClient(
             transport=transport,
             timeout=timeout,
             follow_redirects=False,
-            headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+            headers={"User-Agent": USER_AGENT, "Accept": accept},
         ) as client:
             async with client.stream("GET", url) as res:
                 if res.status_code == 404:
@@ -52,10 +52,34 @@ async def fetch_json(
         raise SourceError("The job board took too long to respond.") from exc
     except httpx.HTTPError as exc:
         raise SourceError("Couldn't reach the job board.") from exc
+    return bytes(body)
+
+
+async def fetch_json(
+    url: str,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    timeout: float = 30.0,
+) -> object:
+    """GET a JSON document from a fixed public endpoint."""
+    body = await _fetch(url, "application/json", transport, max_bytes, timeout)
     try:
         return json.loads(body)
     except ValueError as exc:
         raise SourceError("The job board returned data we couldn't read.") from exc
+
+
+async def fetch_text(
+    url: str,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    timeout: float = 30.0,
+) -> str:
+    """GET a UTF-8 text document (e.g. a README) from a fixed public endpoint."""
+    body = await _fetch(url, "text/plain", transport, max_bytes, timeout)
+    return body.decode("utf-8", errors="replace")
 
 
 class _TextExtractor(HTMLParser):

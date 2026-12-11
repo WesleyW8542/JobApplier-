@@ -14,6 +14,7 @@ from app.services.discovery.sources.common import (
     html_to_text,
 )
 from app.services.discovery.sources.greenhouse import GreenhouseAdapter
+from app.services.discovery.sources.jobright import JobrightAdapter, posted_date
 from app.services.discovery.sources.lever import LeverAdapter
 from app.services.discovery.sources.simplify import SimplifyAdapter
 from tests.discovery_fixtures import FakeBoards
@@ -45,6 +46,12 @@ def run(coro):
             "Summer2027-Internships",
         ),
         ("simplify", "Summer2027-Internships", "Summer2027-Internships"),
+        (
+            "jobright",
+            "https://github.com/jobright-ai/2026-Software-Engineer-Internship",
+            "2026-Software-Engineer-Internship",
+        ),
+        ("jobright", "2026-Data-Analysis-Internship", "2026-Data-Analysis-Internship"),
     ],
 )
 def test_parse_identifier_accepts_board_urls_and_names(kind, raw, expected):
@@ -65,6 +72,9 @@ def test_parse_identifier_accepts_board_urls_and_names(kind, raw, expected):
         ("ashby", "https://jobs.ashbyhq.com/"),
         ("simplify", "https://github.com/someoneelse/Summer2027-Internships"),
         ("simplify", "Summer2027_Internships/../x"),
+        ("jobright", "https://github.com/SimplifyJobs/2026-Software-Engineer-Internship"),
+        ("jobright", "https://jobright.ai/jobs"),
+        ("jobright", "../README"),
     ],
 )
 def test_parse_identifier_rejects_other_hosts_and_unsafe_names(kind, raw):
@@ -151,6 +161,39 @@ def test_simplify_adapter_keeps_active_recent_listings():
     data = next(j for j in result.jobs if j.source_job_id == "s-4")
     assert data.location == "Remote in USA; Boston, MA" and data.remote is True
     assert all(j.employment_type == EmploymentType.INTERNSHIP for j in result.jobs)
+
+
+def test_jobright_adapter_reads_the_table_and_skips_unsafe_rows():
+    result = run(
+        JobrightAdapter(FakeBoards().transport()).fetch_board("2026-Software-Engineer-Internship")
+    )
+    by_id = {j.source_job_id: j for j in result.jobs}
+    # Old, non-jobright, plain-http and duplicate rows are skipped.
+    assert sorted(by_id) == ["aaaaaa111111", "bbbbbb222222", "cccccc333333"]
+    first, second, third = by_id["aaaaaa111111"], by_id["bbbbbb222222"], by_id["cccccc333333"]
+    assert first.company == "Example Labs" and first.remote is False
+    assert str(first.application_url) == "https://jobright.ai/jobs/info/aaaaaa111111"  # no utm
+    assert second.company == "Example Labs"  # "↳" continues the company above
+    assert second.title == "Data Intern | Platform" and second.remote is True
+    assert third.remote is False and third.location == "Austin, TX"
+    assert all(j.employment_type == EmploymentType.INTERNSHIP for j in result.jobs)
+    assert all(j.posted_date_confidence == PostedDateConfidence.INFERRED for j in result.jobs)
+
+
+def test_jobright_adapter_rejects_a_readme_without_a_table():
+    plain = httpx.MockTransport(lambda r: httpx.Response(200, text="# Nothing here"))
+    with pytest.raises(SourceError):
+        run(JobrightAdapter(plain).fetch_board("2026-Software-Engineer-Internship"))
+
+
+def test_jobright_dates_take_the_latest_past_year():
+    from datetime import UTC, datetime
+
+    now = datetime(2026, 1, 5, tzinfo=UTC)
+    assert posted_date("Jan 3", now) == datetime(2026, 1, 3, tzinfo=UTC)
+    assert posted_date("Dec 30", now) == datetime(2025, 12, 30, tzinfo=UTC)
+    assert posted_date("Feb 30", now) is None
+    assert posted_date("yesterday", now) is None
 
 
 def test_adapter_rejects_unexpected_shape():

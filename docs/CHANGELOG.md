@@ -13,6 +13,8 @@
 - Per-network limits on sign-in and registration, standard security headers, and a test
   that every private API route requires sign-in.
 - Deployment guide (docs/DEPLOYMENT.md) and a security review with known gaps.
+- Follow Jobright's public internship lists on GitHub (e.g. 2026-Software-Engineer-Internship),
+  with remote, hybrid and on-site details.
 
 ## 0.16.0 — Milestone 16: Recruitment email monitoring
 
