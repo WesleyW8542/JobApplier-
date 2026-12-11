@@ -96,3 +96,41 @@ def test_same_file_can_be_uploaded_by_two_users(app):
     for c in (alice, bob):  # duplicate detection is per user, not global
         res = c.post("/api/documents", data={"kind": "resume"}, files={"file": ("r.pdf", pdf, "application/pdf")})
         assert res.status_code == 201
+
+
+def test_knowledge_files_and_search_are_private(app):
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    f = alice.post("/api/knowledge/files",
+                   json={"path": "Secret", "content": "# Plans\nquantum widget roadmap"}).json()
+    fid = f["id"]
+
+    assert bob.get("/api/knowledge/files").json() == []
+    assert bob.get(f"/api/knowledge/files/{fid}").status_code == 404
+    assert bob.patch(f"/api/knowledge/files/{fid}", json={"content": "x"}).status_code == 404
+    assert bob.delete(f"/api/knowledge/files/{fid}").status_code == 404
+    assert bob.get("/api/knowledge/search", params={"q": "quantum widget"}).json() == []
+    # Bob can use the same path; paths are unique per user only.
+    assert bob.post("/api/knowledge/files", json={"path": "Secret"}).status_code == 201
+
+    assert alice.get("/api/knowledge/search", params={"q": "quantum widget"}).json()
+    assert "quantum" in alice.get(f"/api/knowledge/files/{fid}").json()["content"]
+
+
+def test_answers_are_private(app):
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    a = alice.post("/api/answers", json={"question": "Why do you want this role?",
+                                         "answer": "Alice's reason."}).json()
+    aid = a["id"]
+
+    assert bob.get("/api/answers").json() == []
+    assert bob.get(f"/api/answers/{aid}").status_code == 404
+    assert bob.patch(f"/api/answers/{aid}", json={"answer": "hijack"}).status_code == 404
+    assert bob.post(f"/api/answers/{aid}/versions/1/restore").status_code == 404
+    assert bob.delete(f"/api/answers/{aid}").status_code == 404
+    assert bob.get("/api/answers/suggest", params={"question": "Why this role?"}).json() == []
+
+    assert alice.get(f"/api/answers/{aid}").json()["answer"] == "Alice's reason."

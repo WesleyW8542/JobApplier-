@@ -5,7 +5,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile, status
 
 from app.api.deps import AuthDep, DbDep, SettingsDep
-from app.core.config import Settings
+from app.api.uploads import read_upload
 from app.models.document import Document
 from app.services.documents import service as documents
 from app.services.documents.schemas import (
@@ -24,17 +24,6 @@ TEXT_PREVIEW_CHARS = 3000
 
 def _storage(request: Request) -> FileStorage:
     return request.app.state.storage
-
-
-def _read_upload(request: Request, file: UploadFile, settings: Settings) -> bytes:
-    # Reject oversized bodies early when the client declares the size.
-    declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > settings.max_upload_bytes + 64 * 1024:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "File is too large.")
-    data = file.file.read(settings.max_upload_bytes + 1)  # never read more than the cap
-    if len(data) > settings.max_upload_bytes:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "File is too large.")
-    return data
 
 
 def _get_or_404(db, user_id: uuid.UUID, document_id: uuid.UUID) -> Document:
@@ -77,7 +66,7 @@ def upload_document(
     file: Annotated[UploadFile, File()],
     kind: Annotated[DocumentKind, Form()],
 ) -> DocumentDetail:
-    data = _read_upload(request, file, settings)
+    data = read_upload(request, file, settings)
     try:
         doc = documents.create_document(
             db,
@@ -115,7 +104,7 @@ def replace_my_document_file(
     file: Annotated[UploadFile, File()],
 ) -> DocumentDetail:
     doc = _get_or_404(db, ctx.user.id, document_id)
-    data = _read_upload(request, file, settings)
+    data = read_upload(request, file, settings)
     try:
         doc = documents.replace_file(
             db,

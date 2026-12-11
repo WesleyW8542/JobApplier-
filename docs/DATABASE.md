@@ -2,7 +2,8 @@
 
 PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 **Implemented:** `users`, `sessions`, `candidate_profiles`, `education`, `experiences`,
-`projects` (M2); `documents` (M3). Everything else below is design.
+`projects` (M2); `documents` (M3); `knowledge_files`, `knowledge_chunks`,
+`answers`, `answer_versions` (M4). Everything else below is design.
 
 ## Rules
 - Every private table has `user_id UUID NOT NULL REFERENCES users ON DELETE CASCADE`
@@ -22,8 +23,9 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `education`, `experiences`, `projects` | 2 ✅ | user_id, position (order), structured fields; dates as YYYY-MM |
 | `job_preferences` | 6 | user_id, titles[], keywords, excluded, locations, remote_mode, min_score, max_daily |
 | `documents` | 3 ✅ | user_id, kind, label, is_default, filename (display), content_type, size_bytes, sha256 (unique per user), storage_key, parse_status, text_content, extraction JSONB, extraction_status |
-| `knowledge_files` | 4 | user_id, path, content, updated_at, (embedding vector later) |
-| `answer_library` / `answer_versions` | 4 | user_id, category, question_norm, answer, company_scope NULL, version |
+| `knowledge_files` | 4 ✅ | user_id, path (unique per user), content (≤100k chars) |
+| `knowledge_chunks` | 4 ✅ | user_id, file_id (cascade), position, heading trail, content, `search` TSVECTOR (generated, GIN; heading weight A, body B); embedding later |
+| `answers` / `answer_versions` | 4 ✅ | user_id, question, category, company NULL (= reusable anywhere), answer, version, `search` TSVECTOR on question; versions append-only |
 | `ai_provider_configs` | 5 | user_id, provider, model, priority, billing_mode, api_key_ciphertext, budgets, fallback_allowed |
 | `ai_usage_events` | 5 | user_id, provider, task, tokens_in/out, cost_usd NULL, latency_ms, status |
 | `provider_switch_events` | 5 | user_id, from, to, reason, at |

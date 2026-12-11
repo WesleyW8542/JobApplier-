@@ -1,6 +1,19 @@
 # Changelog
 
-## [Unreleased] — Milestone 3: Documents
+## [Unreleased]
+
+## 0.4.0 — Milestone 4: Knowledge base
+### Added
+- Markdown knowledge base with folders, editor and live preview.
+- Import of zipped folders and Obsidian vaults; starter templates; synthetic example vault.
+- Retrieval v1: heading-based chunks searched with Postgres full-text search, with sources.
+- Answer library with categories, company-specific scope, version history and suggestions.
+- MIT license.
+### Security
+- Zip import guards (size checked before reading, `.md` only, no overwrites); search queries
+  reduced to plain tokens; markdown preview renders no raw HTML or remote images.
+
+## 0.3.0 — Milestone 3: Documents (`b01fe55`)
 ### Added
 - Document upload (PDF, DOCX) with content-based validation, size cap, duplicate detection.
 - Text extraction (pypdf, python-docx) and deterministic profile suggestions with source lines.

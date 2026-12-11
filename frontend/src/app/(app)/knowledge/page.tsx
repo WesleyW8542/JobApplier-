@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/planned-page";
+import { KnowledgeWorkspace } from "@/components/knowledge/knowledge-workspace";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Knowledge Base" };
 
-export default function Page() {
+export default function KnowledgePage() {
   return (
-    <PlannedPage
-      href="/knowledge"
-      plannedFeatures={[
-        "Markdown editor with folders",
-        "Import an Obsidian vault",
-        "Retrieves only the relevant notes per question",
-        "Source references for every generated answer",
-        "Reusable answer library",
-        "Versioned confirmed answers",
-      ]}
-    />
+    <>
+      <PageHeader
+        title="Knowledge Base"
+        description="Markdown notes about your experience, projects and stories, plus answers you’ve confirmed. Applications only draw on what’s written here."
+      />
+      <KnowledgeWorkspace />
+    </>
   );
 }

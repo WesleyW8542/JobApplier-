@@ -51,6 +51,16 @@ password-protected and unparseable files are rejected at upload, because they'd 
 useless on job applications. The same file can't be uploaded twice per user (sha256).
 Files are not yet encrypted at rest; that waits for the vault key infrastructure (M10).
 
+### D17 — Retrieval v1: Postgres full-text search over heading chunks — Accepted (M4)
+Markdown is split at `#`–`###` headings into chunks that keep their heading trail
+("Experience > Example Corp"), so every snippet has a source. Search uses a generated,
+GIN-indexed `tsvector` (headings weighted above body) with an OR query and `ts_rank_cd`.
+Why not embeddings yet: no AI provider exists until M5, keyword search is free, exact and
+explainable, and a personal knowledge base is small. Weakness: synonyms ("challenge" vs
+"obstacle") don't match. pgvector embeddings can be added behind the same `retrieve()`
+function and blended with FTS scores. The answer library uses the same search on questions;
+answers with a company set are only suggested for that company.
+
 ### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
 On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
 DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.

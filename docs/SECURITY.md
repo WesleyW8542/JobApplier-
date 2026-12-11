@@ -33,6 +33,8 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | Cross-user isolation tests (`tests/test_isolation.py`) | ✅ M2 (extended each milestone) |
 | Recent re-authentication for reveal, export and deletion | ✅ M2 mechanism (`RecentAuthDep`) / ⏳ M10 usage |
 | Upload validation: content-based type detection, 10 MB cap, PDF and DOCX only, macro, encryption and zip-bomb rejection, server-generated storage names, sanitized display names, `nosniff` downloads | ✅ M3 |
+| Knowledge base: paths validated as DB keys (never filesystem paths), per-file and per-user caps, zip import checks declared size before reading, skips `.obsidian/`, never overwrites; FTS queries built from `[a-z0-9]` tokens only; markdown preview renders no raw HTML and no remote images | ✅ M4 |
+| Company-specific saved answers never reused for another company | ✅ M4 |
 | Encryption of uploaded files at rest | ⏳ M10 (uses vault keys) |
 | SSRF guard for user-supplied URLs (block private IPs, http/https only) | ⏳ M6 |
 | AI sandbox (restricted cwd, tool allowlist, timeouts, no repo access) | ⏳ M5 |

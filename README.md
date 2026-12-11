@@ -4,8 +4,9 @@ An AI-assisted job discovery and application platform. It finds recently posted
 jobs, scores them against a candidate's confirmed profile, prepares applications with
 grounded, personalized answers, and asks the candidate whenever it isn't sure.
 
-> **Status: Milestone 3 of 17.** Accounts, the candidate profile, and resume/transcript upload
-> with reviewed auto-extraction work end to end;
+> **Status: Milestone 4 of 17.** Accounts, the candidate profile, resume/transcript upload
+> with reviewed auto-extraction, and a searchable Markdown knowledge base with an answer
+> library work end to end;
 > features land milestone by milestone. See
 > [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
 
@@ -73,5 +74,5 @@ and [docs/PRIVACY.md](docs/PRIVACY.md).
 (MIT, BSD, Apache-2.0); see [docs/DECISIONS.md](docs/DECISIONS.md) D14 on avoiding AGPL.
 
 ## Current limitations
-No AI or automation yet (Milestones 4+). Extraction is rule-based (no OCR for scanned PDFs).
+No AI or automation yet (Milestones 5+). Knowledge search is keyword-based. Extraction is rule-based (no OCR for scanned PDFs).
 No password reset yet.
