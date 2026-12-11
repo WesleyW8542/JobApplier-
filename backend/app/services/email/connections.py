@@ -48,14 +48,23 @@ def list_connections(db: Session, vault: CredentialVault, user_id: uuid.UUID) ->
     connected = {row.provider: ConnectionOut.model_validate(row) for row in rows}
     results = []
     for provider in PROVIDERS:
+        callback = None
         try:
-            oauth.configuration(vault.settings, provider)
+            config = oauth.configuration(vault.settings, provider)
+            callback = config.redirect_uri
             configured = True
         except oauth.OAuthError:
             configured = False
+            try:
+                callback = oauth.redirect_uri(vault.settings, provider)
+            except oauth.OAuthError:
+                pass
         results.append(
             ProviderOut(
-                provider=provider, configured=configured, connection=connected.get(provider)
+                provider=provider,
+                configured=configured,
+                redirect_uri=callback,
+                connection=connected.get(provider),
             )
         )
     return results

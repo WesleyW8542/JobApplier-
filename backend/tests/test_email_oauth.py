@@ -132,6 +132,7 @@ def test_email_connect_check_refresh_disconnect(client, app, oauth_mock, provide
     assert replay.headers["location"].endswith("invalid_state")
     assert len(oauth_mock.requests) == calls
     data = next(p for p in client.get("/api/email").json() if p["provider"] == provider)
+    assert data["redirect_uri"] == params["redirect_uri"][0]
     assert data["connection"]["mailbox"] == oauth_mock.mailbox
     assert "access_token" not in data["connection"]
 
@@ -182,5 +183,8 @@ def test_mismatched_provider_expiry_scope_and_refresh_failure(client, app, oauth
 
 def test_email_requires_provider_configuration(client):
     register(client, "ada@example.com")
-    assert all(not item["configured"] for item in client.get("/api/email").json())
+    providers = client.get("/api/email").json()
+    assert all(not item["configured"] for item in providers)
+    gmail = next(item for item in providers if item["provider"] == "gmail")
+    assert gmail["redirect_uri"] == "http://localhost:3000/api/email/gmail/callback"
     assert client.post("/api/email/gmail/start").status_code == 409

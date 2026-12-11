@@ -8,7 +8,8 @@ All roadmap milestones are implemented; anything further needs the owner's direc
 
 ## Application email updates
 
-Configure incoming Gmail OAuth and outgoing SMTP separately using EMAIL_SETUP.md.
+Email Connections shows the Gmail OAuth setup steps and exact callback URL. Configure outgoing
+SMTP separately using EMAIL_SETUP.md.
 Reports include recent submission details and send review alerts via the existing worker.
 Automatic registration verification is wired to the practice portal. Real employer
 verification requires a portal-specific integration and authorization.

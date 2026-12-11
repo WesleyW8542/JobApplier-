@@ -17,6 +17,7 @@ class ConnectionOut(BaseModel):
 class ProviderOut(BaseModel):
     provider: Provider
     configured: bool
+    redirect_uri: str | None = None
     connection: ConnectionOut | None
 
 

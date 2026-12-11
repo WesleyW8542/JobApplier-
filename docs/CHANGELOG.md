@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Guide users through Gmail setup with the exact callback URL and a configuration recheck.
+
 - Offer Gmail for new mailbox connections. Preserve access to disconnect existing Outlook mailboxes.
 
 - List recent applications in daily reports and alert users when a draft needs review.

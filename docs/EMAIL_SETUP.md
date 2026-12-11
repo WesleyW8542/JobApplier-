@@ -7,6 +7,9 @@ set `EMAIL_OAUTH_ORIGIN` and add the same origin to `CORS_ORIGINS`.
 
 ## Gmail
 
+Open **Email Connections** in JobApplier for the setup checklist and copyable callback URL.
+After restarting the backend, use **Recheck setup** to make **Connect Gmail** available.
+
 1. Create or select a project in [Google Cloud Console](https://console.cloud.google.com/).
    Enable the Gmail API under **APIs & Services → Library**.
 2. Open **Google Auth Platform**. Fill in **Branding**. Under **Audience**, pick

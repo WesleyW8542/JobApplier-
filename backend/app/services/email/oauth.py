@@ -43,7 +43,7 @@ class Tokens(BaseModel):
     scope: str | None = None
 
 
-def configuration(settings: Settings, provider: Provider) -> ProviderConfig:
+def redirect_uri(settings: Settings, provider: Provider) -> str:
     base = settings.email_oauth_origin.rstrip("/")
     parsed = urlsplit(base)
     if (
@@ -64,7 +64,11 @@ def configuration(settings: Settings, provider: Provider) -> ProviderConfig:
         )
     ):
         raise OAuthError("Configure EMAIL_OAUTH_ORIGIN as an allowed frontend origin.")
-    callback = f"{base}/api/email/{provider}/callback"
+    return f"{base}/api/email/{provider}/callback"
+
+
+def configuration(settings: Settings, provider: Provider) -> ProviderConfig:
+    callback = redirect_uri(settings, provider)
     if provider == "gmail":
         client_id, secret = settings.gmail_client_id, settings.gmail_client_secret
         authorize = "https://accounts.google.com/o/oauth2/v2/auth"
