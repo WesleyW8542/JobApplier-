@@ -7,9 +7,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.application import Application, ApplicationEvent
+from app.models.clarification import Clarification
 from app.models.document import Document
 from app.models.jobs import Job
 from app.services.applications import browser
+from app.services.applications.preview import preview_with_questions
 from app.services.applications.schemas import ApplicationDetail, ApplicationEventOut, ApplicationOut
 from app.services.discovery.service import get_job
 from app.services.documents.storage import FileStorage
@@ -22,6 +24,15 @@ class ApplicationNotFound(Exception):
 
 def _owned(user_id: uuid.UUID):
     return select(Application).where(Application.user_id == user_id)
+
+
+def lock_application(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -> Application:
+    application = db.scalar(
+        _owned(user_id).where(Application.id == application_id).with_for_update()
+    )
+    if application is None:
+        raise ApplicationNotFound
+    return application
 
 
 def _out(application: Application, job: Job) -> ApplicationOut:
@@ -94,7 +105,9 @@ def prepare(db: Session, user_id: uuid.UUID, job_id: uuid.UUID) -> ApplicationDe
     return get_detail(db, user_id, application_id)
 
 
-def _preview(db: Session, user_id: uuid.UUID, storage: FileStorage) -> browser.PreviewResult:
+def _preview(
+    db: Session, user_id: uuid.UUID, storage: FileStorage, questions: list[Clarification]
+) -> browser.PreviewResult:
     profile = get_profile(db, user_id)
     fields = {
         name: value
@@ -126,7 +139,15 @@ def _preview(db: Session, user_id: uuid.UUID, storage: FileStorage) -> browser.P
             }
         except FileNotFoundError:
             pass
-    return browser.run_preview(fields, resume)
+    if not questions:
+        return browser.run_preview(fields, resume)
+    prompts = []
+    for question in questions:
+        if question.status == "approved" and question.approved_answer is not None:
+            field_name = f"answer_{question.id.hex}"
+            fields[field_name] = question.approved_answer
+            prompts.append((field_name, question.question))
+    return browser.run_preview(fields, resume, html=preview_with_questions(prompts))
 
 
 def dry_run(
@@ -136,11 +157,7 @@ def dry_run(
     request_id: uuid.UUID,
     storage: FileStorage,
 ) -> ApplicationDetail:
-    application = db.scalar(
-        _owned(user_id).where(Application.id == application_id).with_for_update()
-    )
-    if application is None:
-        raise ApplicationNotFound
+    application = lock_application(db, user_id, application_id)
     prior = db.scalar(
         select(ApplicationEvent.id).where(
             ApplicationEvent.user_id == user_id,
@@ -149,18 +166,30 @@ def dry_run(
         )
     )
     if prior is None:
-        try:
-            result = _preview(db, user_id, storage)
-        except (browser.PreviewError, OSError):
-            application.status = "preview_failed"
-            application.screenshot = None
-            application.missing_fields = []
-            application.resume_attached = False
+        questions = list(
+            db.scalars(
+                select(Clarification)
+                .where(
+                    Clarification.user_id == user_id, Clarification.application_id == application_id
+                )
+                .order_by(Clarification.created_at, Clarification.id)
+            )
+        )
+        if any(question.status == "pending" for question in questions):
+            application.status = "awaiting_answers"
         else:
-            application.status = "needs_review" if result.missing_fields else "preview_ready"
-            application.screenshot = result.screenshot
-            application.missing_fields = result.missing_fields
-            application.resume_attached = result.resume_attached
+            try:
+                result = _preview(db, user_id, storage, questions)
+            except (browser.PreviewError, OSError):
+                application.status = "preview_failed"
+                application.screenshot = None
+                application.missing_fields = []
+                application.resume_attached = False
+            else:
+                application.status = "needs_review" if result.missing_fields else "preview_ready"
+                application.screenshot = result.screenshot
+                application.missing_fields = result.missing_fields
+                application.resume_attached = result.resume_attached
         db.add(
             ApplicationEvent(
                 user_id=user_id,

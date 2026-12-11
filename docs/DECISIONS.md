@@ -196,3 +196,19 @@ local preview for every job.
 Playwright references [network routing](https://playwright.dev/python/docs/network),
 [file inputs](https://playwright.dev/python/docs/input), and
 [Chromium installation](https://playwright.dev/python/docs/browsers).
+
+### D23 — Application drafts are composed from verified passages (M9)
+
+The user can request a suggestion for an open-ended question. The existing AI router
+receives the question, company and a small selection of passages from the user's
+knowledge base and eligible saved answers. Sensitive questions and source content
+that matches the sensitive-data filter stay local. No profile, résumé or source paths
+are sent. Each suggestion is assembled by the server from source passage IDs returned
+by the model. This allows deterministic provenance checks. The user reviews the
+relevance and can rewrite an answer before approving it.
+
+Every clarification requires approval or skipping before the local browser resumes.
+Reusable approvals create an answer and first version in the same transaction.
+Company scope is the default. Manually approved sensitive answers stay attached
+to that application. The provider schema uses supported Structured Outputs types, with
+duplicate IDs checked in the service. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas)

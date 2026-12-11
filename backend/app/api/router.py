@@ -5,6 +5,7 @@ from app.api.routes import (
     answers,
     applications,
     auth,
+    clarifications,
     documents,
     jobs,
     knowledge,
@@ -24,3 +25,4 @@ api_router.include_router(ai.router, tags=["ai"])
 api_router.include_router(jobs.router, tags=["jobs"])
 api_router.include_router(matches.router, tags=["matches"])
 api_router.include_router(applications.router, tags=["applications"])
+api_router.include_router(clarifications.router, tags=["clarifications"])

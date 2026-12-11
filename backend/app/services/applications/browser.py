@@ -61,7 +61,7 @@ def _advance(page: Page, fields: dict[str, str], resume: FilePayload | None) -> 
             name = control.get_attribute("name") or ""
             kind = control.get_attribute("type")
             required = control.get_attribute("required") is not None
-            key = _FIELD_ALIASES.get(name)
+            key = name if name.startswith("answer_") else _FIELD_ALIASES.get(name)
             if kind == "file" and name == "resume":
                 if resume is not None:
                     control.set_input_files(resume)

@@ -1,7 +1,7 @@
 # Progress
 
-**Current milestone:** 8, Application automation, awaiting owner review and commit.
-**Next:** 9, Grounded answers and clarifications.
+**Current milestone:** 9, Answers and clarifications, awaiting owner review and commit.
+**Next:** 10, Credential vault.
 
 ## Done
 ### Milestone 1: Foundation (commit `af0b799`)
@@ -67,7 +67,7 @@ docs, Docker Compose.
 - Jobs page: score badges, best-match sort, Recommended/Saved filters, save/hide, match
   panel in the job drawer, score-this-page with AI
 
-### Milestone 8: Application automation
+### Milestone 8: Application automation (commit `a3eae5a`)
 - Create a private, idempotent draft from a job and review its dry-run status and history.
 - A Playwright dry run fills known profile fields and attaches the default résumé to a
   local multi-step preview. Missing required fields are shown for review.
@@ -75,19 +75,29 @@ docs, Docker Compose.
   page requests to other destinations. Tests cover synthetic Greenhouse-, Lever- and
   Ashby-style forms, duplicate requests, failure recovery and user isolation.
 
+### Milestone 9: Answers and clarifications
+
+- Add a question to a local application draft and review it in the Clarifications inbox.
+- On request, the AI provider selects and orders passages retrieved from the user's notes
+  and answer library. The server validates the selections and shows the source of each passage.
+- Sensitive questions and insufficient evidence stay pending for manual review. Approved
+  reusable answers are saved to the answer library, scoped by company by default.
+- The application pauses with unresolved questions and can resume a local Playwright dry run
+  after they are approved or skipped. The preview fills only approved answers.
+
 ## Test status
-Backend: 230 passing (M8 browser and application API 6, matching units 21, matches API 7, discovery units 30, jobs API 12, AI adapters 18, AI router 14, AI API 9,
-crypto/prompting 4, isolation 14, knowledge 29, answers 6, documents 15, extraction 10, auth 12, profile 6, plus M1),
-ruff clean. Tests run
-against `jobapplier_test`, built via the real migrations. Chromium also verified the M8 workflow through Next.js and FastAPI with synthetic data, from the Jobs drawer to the Applications screenshot and activity timeline. Frontend: lint, typecheck and build
+Backend: 240 passing against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
+Chromium verified the M8 and M9 workflows through Next.js and FastAPI with synthetic data,
+including adding a question, drafting, reviewing citations, approving and resuming a preview.
+One live Codex CLI test selected the expected synthetic passage. Frontend lint, typecheck and build
 passing. End-to-end auth and profile flow verified through the Next.js proxy (M2), and
 document upload, extract, apply and download against a live backend (M3), and vault import,
 search and answer suggestions against a live backend with the example vault (M4), and AI
 provider setup, checks, test request and key handling against a live backend (M5; no real
-AI calls: no CLI or Ollama on the dev box, and no real key used), and following and fetching
+AI calls at that milestone), and following and fetching
 real public boards (Greenhouse, Lever, Ashby, Simplify list) against a live backend (M6), and
 match refresh, sorting, filters and state against 4,157 real postings (M7; AI scoring verified
-with a fake provider only, as no real provider is configured on the dev box).
+with a fake provider only at that milestone).
 
 ## Known issues / limitations
 - The M8 browser runner works with trusted local forms. Live ATS compatibility and
@@ -108,7 +118,8 @@ with a fake provider only, as no real provider is configured on the dev box).
 - Uploaded files aren't encrypted at rest yet (M10); parsing runs inside the request (M14 queue).
 - Retrieval is keyword-based: synonyms don't match and single-letter terms ("C") are ignored;
   embeddings come later (D17). Knowledge notes are stored unencrypted, like the profile.
-- The answer library is filled manually for now; confirmed answers flow in from M9.
+- Application questions are added by the user in the local preview workflow.
+  The AI can select and order source passages. The user can edit the answer before approval.
 - AI adapters are verified against mocks and a fake CLI, not live services: run a test request
   with your own provider to confirm. Plan usage for Claude Code/Codex isn't reported.
 - AI calls run inside the HTTP request for now; long tasks move to the queue in M14.

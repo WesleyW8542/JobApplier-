@@ -1,5 +1,7 @@
 export const APPLICATION_STATUS = {
   draft: "Draft created",
+  awaiting_answers: "Awaiting answers",
+  ready_to_resume: "Ready to resume",
   needs_review: "Dry run needs review",
   preview_ready: "Dry run ready",
   preview_failed: "Dry run failed",

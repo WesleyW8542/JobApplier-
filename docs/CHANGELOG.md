@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## 0.9.0 — Milestone 9: Answers and clarifications
+
+### Added
+
+- Add questions to an application draft and approve, edit or skip them in Clarifications.
+- Request a draft made from cited passages in your knowledge base and answer library.
+- Save approved reusable answers to the library and resume the local preview after review.
+
+### Security
+
+- Sensitive questions stay in manual review, and their answers are scoped to the application.
+- The AI receives bounded excerpts only when you request a draft. The server constructs the
+  suggestion from verified passages, and filling requires explicit approval.
+
 ## 0.8.0 — Milestone 8: Application automation
 
 ### Added

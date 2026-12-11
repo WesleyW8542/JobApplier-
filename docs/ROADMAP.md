@@ -15,7 +15,7 @@ dry-run automation exists and **before** autonomous submission is enabled (M17).
 | 6 | Job discovery ✅ | Greenhouse/Lever/Ashby/GitHub-list adapters, normalization, dedup, Jobs page | `feat: integrate job discovery adapters` |
 | 7 | Job matching ✅ | Deterministic eligibility, AI scoring, explanations, thresholds | `feat: implement intelligent job matching` |
 | 8 | Application automation ✅ | Playwright, local mock ATS sites, field mapping, uploads, multi-step, dry run | `feat: implement browser application automation` |
-| 9 | Answers & clarifications | Grounded generation + validation, clarification inbox, resume flow | `feat: add clarification and application resumption` |
+| 9 | Answers & clarifications ✅ | Grounded generation + validation, clarification inbox, resume flow | `feat: add clarification and application resumption` |
 | 10 | Credential management | Password generator, encrypted vault, Accounts & Credentials page, manual accounts, isolation tests | `feat: implement encrypted credential vault` |
 | 11 | Email integration | Provider interface, Gmail OAuth, Outlook OAuth, token storage, Email Connections page, mock mailbox tests | `feat: integrate Gmail OAuth authentication` · `feat: add Outlook email integration` |
 | 12 | Portal registration & login | Account detection, ATS auth adapters, registration, email verification, saved-credential login, persistent browser sessions, mock portals | `feat: implement career portal account registration` · `feat: add email address verification workflow` · `feat: implement persistent browser sessions` |

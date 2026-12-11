@@ -3,6 +3,7 @@
 from app.models.ai import AIProviderConfig, AISettings, AIUsageEvent, ProviderSwitchEvent
 from app.models.application import Application, ApplicationEvent
 from app.models.base import Base
+from app.models.clarification import Clarification
 from app.models.document import Document
 from app.models.jobs import Job, JobPreferences, JobSource, JobSourceRef
 from app.models.knowledge import Answer, AnswerVersion, KnowledgeChunk, KnowledgeFile
@@ -21,6 +22,7 @@ __all__ = [
     "ApplicationEvent",
     "Base",
     "CandidateProfile",
+    "Clarification",
     "Document",
     "Education",
     "Experience",

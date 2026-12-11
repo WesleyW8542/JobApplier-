@@ -4,7 +4,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ApplicationStatus = Literal["draft", "needs_review", "preview_ready", "preview_failed"]
+ApplicationStatus = Literal[
+    "draft",
+    "awaiting_answers",
+    "ready_to_resume",
+    "needs_review",
+    "preview_ready",
+    "preview_failed",
+]
 
 
 class DryRunIn(BaseModel):

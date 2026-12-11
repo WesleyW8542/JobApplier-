@@ -1,20 +1,20 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/planned-page";
+import { Suspense } from "react";
+import { ClarificationsWorkspace } from "@/components/clarifications-workspace";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Clarifications" };
 
 export default function Page() {
   return (
-    <PlannedPage
-      href="/clarifications"
-      plannedFeatures={[
-        "Exact question, options and reason asked",
-        "Suggested answers you can edit",
-        "Save answers for future applications",
-        "Mark answers as company-specific",
-        "Similar questions grouped together",
-        "Resume or skip the paused application",
-      ]}
-    />
+    <>
+      <PageHeader
+        title="Clarifications"
+        description="Review application questions, approve answers, and resume your local dry runs."
+      />
+      <Suspense fallback={<p role="status">Loading clarifications…</p>}>
+        <ClarificationsWorkspace />
+      </Suspense>
+    </>
   );
 }

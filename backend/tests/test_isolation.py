@@ -268,3 +268,38 @@ def test_application_drafts_events_and_screenshots_are_private(app, monkeypatch)
     assert bob_draft["id"] != application_id
     assert [event["status"] for event in bob_draft["events"]] == ["draft"]
     assert alice.get(f"{path}/screenshot").content == b"image"
+
+
+def test_clarifications_and_evidence_are_private(app):
+    import json
+
+    from app.services.ai.base import ProviderKind
+    from tests.test_ai_api import _fake_router
+    from tests.test_clarifications import EVIDENCE, QUESTION, action, ask, knowledge, prepare
+    from tests.test_jobs_api import H, add
+
+    alice, bob = make_client(app), make_client(app)
+    application = prepare(alice, app)
+    register(bob, "bob@example.com")
+    add(bob, "greenhouse")
+    bob_app = bob.post(f"/api/applications/by-job/{application['job_id']}", headers=H).json()
+    item = ask(alice, application)
+    assert bob.get("/api/clarifications").json() == []
+    assert bob.get(f"/api/clarifications?application_id={application['id']}").json() == []
+    assert bob.post(
+        f"/api/clarifications/by-application/{application['id']}",
+        json={"question": QUESTION}, headers=H,
+    ).status_code == 404
+    assert action(bob, item, "suggest").status_code == 404
+    assert action(bob, item, "approve", {"answer": EVIDENCE}).status_code == 404
+    assert action(bob, item, "skip").status_code == 404
+
+    knowledge(alice, "alice-widget.md", f"# Widget project\n{EVIDENCE}")
+    knowledge(bob, "bob-widget.md", "# Widget project\nI built a widget test harness.")
+    fake = _fake_router(app, {ProviderKind.LOCAL: [{"passage_ids": [0]}]})[ProviderKind.LOCAL]
+    bob.put("/api/ai/providers/local", json={"enabled": True, "model": "m"}, headers=H)
+    bob_item = ask(bob, bob_app)
+    result = action(bob, bob_item, "suggest").json()
+    assert result["suggestion"] == "I built a widget test harness."
+    assert EVIDENCE not in json.dumps(fake.requests[0].untrusted_context)
+    assert alice.get("/api/clarifications").json()[0]["status"] == "pending"

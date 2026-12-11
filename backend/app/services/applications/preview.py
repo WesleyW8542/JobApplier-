@@ -1,5 +1,7 @@
 """Trusted local form used by the application's dry-run preview."""
 
+from html import escape
+
 PREVIEW_HTML = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -8,7 +10,7 @@ PREVIEW_HTML = """<!doctype html>
   body { font: 16px system-ui; margin: 36px auto; max-width: 600px; color: #172033; }
   fieldset { border: 1px solid #cbd5e1; border-radius: 10px; margin: 16px 0; padding: 16px; }
   label { display: block; margin: 8px 0; }
-  input:not([type=file]) { display: block; width: 95%; padding: 6px; }
+  textarea, input:not([type=file]) { display: block; width: 95%; padding: 6px; }
   button { padding: 6px 12px; }
 </style>
 <h1>Application dry run</h1>
@@ -27,7 +29,7 @@ PREVIEW_HTML = """<!doctype html>
     <label>GitHub <input name="github_url" type="url"></label>
     <label>Website <input name="website_url" type="url"></label>
     <label>Résumé <input name="resume" type="file" accept=".pdf,.docx" required></label>
-    <button type="button" data-next>Review</button>
+    <button type="button" data-next>Continue</button>
   </fieldset>
   <fieldset data-step="review" hidden>
     <legend>Review</legend>
@@ -50,3 +52,23 @@ PREVIEW_HTML = """<!doctype html>
   });
 </script>
 </html>"""
+
+
+def preview_with_questions(questions: list[tuple[str, str]]) -> str:
+    if not questions:
+        return PREVIEW_HTML
+    fields = "\n".join(
+        f'<label>{escape(question)} <textarea name="{escape(name)}" rows="4" required>'
+        f"</textarea></label>"
+        for name, question in questions
+    )
+    section = f"""
+    <fieldset data-step="questions" hidden>
+      <legend>Application questions</legend>
+      {fields}
+      <button type="button" data-next>Continue</button>
+    </fieldset>
+    """
+    return PREVIEW_HTML.replace(
+        '  <fieldset data-step="review"', section + '  <fieldset data-step="review"'
+    )

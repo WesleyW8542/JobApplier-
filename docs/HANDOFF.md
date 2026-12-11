@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 8._
+_Last updated: 2026-12-11, end of Milestone 9._
 
 ## State
-Milestones 1–7 are committed. The owner reviews and commits Milestone 8 manually.
-Wait for the owner's go-ahead before starting Milestone 9.
+Milestones 1–8 are committed. The owner reviews and commits Milestone 9 manually.
+Wait for the owner's go-ahead before starting Milestone 10.
 
 ## Environment notes (Windows 11 dev box)
 - Docker Desktop running; `docker compose up -d` gives Postgres 17 + pgvector and Redis.
@@ -69,11 +69,23 @@ user id in the join condition. The frontend calls `POST /api/matches/refresh` be
   run `python -m playwright install --only-shell chromium`, then `alembic upgrade head`
   from the backend virtual environment.
 
-## Next recommended tasks (Milestone 9: Answers and clarifications)
+## Answers and clarifications (M9) in brief
 
-1. Use `services/knowledge/retrieval.py` and the answer library to gather evidence for
-   unanswered application questions.
-2. Generate structured answers through the AI router. Verify citations and put uncertain
-   or sensitive questions in the Clarifications inbox.
-3. Persist approved answers with provenance and resume the application dry run.
-4. Test with fake providers. Verify a real provider after the owner configures one.
+- `services/clarifications/` owns inbox items and approval. The frontend adds questions
+  from an application detail and can filter the inbox to that draft.
+- `grounding.py` retrieves owner-scoped excerpts and uses the existing AI router to
+  select passage IDs. The server verifies the IDs and assembles a suggestion from the
+  source text. Sensitive questions stay in manual review.
+- Approval stores the answer snapshot and cites unchanged source passages. Reusable
+  answers and their first version are created in the approval transaction.
+- The preview pauses while any question is pending. The final resolution records
+  `ready_to_resume`. The next dry run fills approved answers into the trusted local form.
+- Configure one provider under **AI Providers**, add a synthetic note, then choose
+  **Draft from notes** for a matching question to check a live connection.
+
+## Next recommended tasks (Milestone 10: Credential vault)
+
+1. Agree with the owner on where the master key lives. D8 recommends Windows Credential Manager.
+2. Implement per-user encryption, deterministic password policy with a CSPRNG, and audit events.
+3. Build the Accounts & Credentials UI with recent-auth gates and isolation tests.
+4. Apply the approved key design to stored secrets and documents as scoped by M10.

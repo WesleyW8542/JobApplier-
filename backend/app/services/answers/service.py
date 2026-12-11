@@ -43,7 +43,9 @@ def list_versions(db: Session, answer: Answer) -> list[AnswerVersion]:
     )
 
 
-def create_answer(db: Session, user_id: uuid.UUID, data: AnswerIn) -> Answer:
+def create_answer(
+    db: Session, user_id: uuid.UUID, data: AnswerIn, *, commit: bool = True
+) -> Answer:
     count = db.scalar(select(func.count()).select_from(Answer).where(Answer.user_id == user_id))
     if (count or 0) >= MAX_ANSWERS_PER_USER:
         raise AnswerError(f"You can save at most {MAX_ANSWERS_PER_USER} answers.")
@@ -58,7 +60,8 @@ def create_answer(db: Session, user_id: uuid.UUID, data: AnswerIn) -> Answer:
     db.add(answer)
     db.flush()
     db.add(AnswerVersion(user_id=user_id, answer_id=answer.id, version=1, answer=data.answer))
-    db.commit()
+    if commit:
+        db.commit()
     return answer
 
 
