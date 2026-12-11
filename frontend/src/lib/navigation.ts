@@ -10,62 +10,54 @@ import {
   Mail,
   MessageCircleQuestion,
   Search,
+  Settings,
   Settings2,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 
-export type NavItem = {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-  description: string;
-  /** Roadmap milestone that makes this page functional (see docs/ROADMAP.md). */
-  milestone: number;
-};
+type NavItem = { href: string; label: string; icon: LucideIcon };
+type SettingsItem = NavItem & { description: string };
 
-export type NavGroup = { label: string; items: NavItem[] };
+export const mainNav: NavItem[] = [
+  { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/jobs", label: "Jobs", icon: Search },
+  { href: "/applications", label: "Applications", icon: BriefcaseBusiness },
+  { href: "/clarifications", label: "Questions", icon: MessageCircleQuestion },
+  { href: "/inbox", label: "Inbox", icon: Inbox },
+  { href: "/profile", label: "Profile", icon: UserRound },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
 
-export const navGroups: NavGroup[] = [
-  {
-    label: "Workspace",
-    items: [
-      { href: "/", label: "Overview", icon: LayoutDashboard, milestone: 1, description: "Automation status, activity and what needs your attention." },
-      { href: "/jobs", label: "Job Discovery", icon: Search, milestone: 6, description: "Recently posted jobs from the boards you follow, with explained match scores." },
-      { href: "/applications", label: "Applications", icon: BriefcaseBusiness, milestone: 8, description: "Track every application from discovery to offer." },
-      { href: "/clarifications", label: "Clarifications", icon: MessageCircleQuestion, milestone: 9, description: "Questions the agent could not answer reliably on its own." },
-      { href: "/inbox", label: "Recruitment Inbox", icon: Inbox, milestone: 16, description: "Confirmations, assessments, interviews and deadlines from your email." },
-    ],
-  },
-  {
-    label: "You",
-    items: [
-      { href: "/profile", label: "Candidate Profile", icon: UserRound, milestone: 2, description: "Your confirmed profile, the source of truth for every application." },
-      { href: "/documents", label: "Documents", icon: FileText, milestone: 3, description: "Resumes, transcripts, cover letters and supporting files." },
-      { href: "/knowledge", label: "Knowledge Base", icon: BookOpen, milestone: 4, description: "Markdown notes about your experience that ground generated answers." },
-    ],
-  },
+export const settingsGroups: { label: string; items: SettingsItem[] }[] = [
   {
     label: "Connections",
     items: [
-      { href: "/accounts", label: "Accounts & Credentials", icon: KeyRound, milestone: 10, description: "Career portal accounts in your encrypted credential vault." },
-      { href: "/email", label: "Email Connections", icon: Mail, milestone: 11, description: "Connect Gmail or Outlook through official OAuth." },
-      { href: "/providers", label: "AI Providers", icon: Bot, milestone: 5, description: "Choose Claude Code, Codex or an API provider, with fallbacks and limits." },
+      { href: "/email", label: "Email", icon: Mail, description: "Connect Gmail for recruitment updates." },
+      { href: "/providers", label: "AI providers", icon: Bot, description: "Connect Claude or ChatGPT and set usage limits." },
+      { href: "/accounts", label: "Portal accounts", icon: KeyRound, description: "Manage employer logins in your credential vault." },
     ],
   },
   {
-    label: "System",
+    label: "Automation and reports",
     items: [
-      { href: "/automation", label: "Automation", icon: Settings2, milestone: 14, description: "Schedules, operating mode, submission permissions and daily limits." },
-      { href: "/reports", label: "Reports & Activity", icon: Activity, milestone: 15, description: "Daily reports, statistics, errors and AI usage." },
+      { href: "/automation", label: "Automation", icon: Settings2, description: "Set schedules, operating mode, and application limits." },
+      { href: "/reports", label: "Reports", icon: Activity, description: "Manage daily reports and review alerts." },
+    ],
+  },
+  {
+    label: "Application materials",
+    items: [
+      { href: "/documents", label: "Documents", icon: FileText, description: "Upload and review your résumé and other files." },
+      { href: "/knowledge", label: "Knowledge base", icon: BookOpen, description: "Add optional notes for application answers." },
     ],
   },
 ];
 
-export const allNavItems = navGroups.flatMap((g) => g.items);
-
-export function findNavItem(href: string): NavItem {
-  const item = allNavItems.find((i) => i.href === href);
-  if (!item) throw new Error(`Unknown nav item: ${href}`);
-  return item;
+export function navCurrent(pathname: string, href: string): "page" | "location" | undefined {
+  const matches = (route: string) => pathname === route || (route !== "/" && pathname.startsWith(route + "/"));
+  if (matches(href)) return "page";
+  if (href === "/settings" && settingsGroups.some(({ items }) => items.some((item) => matches(item.href)))) {
+    return "location";
+  }
 }

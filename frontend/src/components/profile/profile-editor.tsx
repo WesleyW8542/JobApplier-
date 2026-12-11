@@ -167,7 +167,7 @@ export function ProfileEditor() {
               <TextField label="Location" value={ex.location} onChange={(v) => updateItem("experiences", i, { location: v })} error={err(`experiences.${i}.location`)} className="sm:col-span-2" />
               <TextField label="Start" type="month" hint={MONTH_HINT} value={ex.start_date} onChange={(v) => updateItem("experiences", i, { start_date: v })} error={err(`experiences.${i}.start_date`)} />
               <TextField label="End" type="month" hint="Leave empty if current" value={ex.end_date} onChange={(v) => updateItem("experiences", i, { end_date: v })} error={err(`experiences.${i}.end_date`)} />
-              <TextArea label="What you did" hint="Your own contributions. Details go in the Knowledge Base later." value={ex.description} onChange={(v) => updateItem("experiences", i, { description: v })} error={err(`experiences.${i}.description`)} />
+              <TextArea label="What you did" hint="Describe what you contributed so JobApplier can use it in application drafts." value={ex.description} onChange={(v) => updateItem("experiences", i, { description: v })} error={err(`experiences.${i}.description`)} />
             </ItemRow>
           ))}
         </div>

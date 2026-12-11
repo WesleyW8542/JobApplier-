@@ -106,7 +106,9 @@ function ApplicationHistory({ id }: { id: string }) {
             </p>
           )}
           {detail.status === "awaiting_answers" && (
-            <p className="text-sm text-amber-800">Resolve the questions in Clarifications, then run the preview again.</p>
+            <p className="text-sm text-amber-800">
+              <Link href={`/clarifications?application=${id}`} className="font-medium underline">Answer the application questions</Link>, then run the preview again.
+            </p>
           )}
           {detail.status === "preview_failed" && (
             <p className="text-sm text-rose-700">The preview could not finish. Check that Playwright Chromium is installed and retry.</p>
