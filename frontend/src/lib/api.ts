@@ -69,3 +69,21 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const getSystemInfo = (signal?: AbortSignal) => api<SystemInfo>("/system/info", { signal });
+
+/** Like `api`, for endpoints that return a file. Errors are parsed the same way. */
+export async function apiBlob(path: string, init: RequestInit = {}): Promise<{ blob: Blob; filename: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: init.body instanceof FormData ? init.headers : { "Content-Type": "application/json", ...init.headers },
+    });
+  } catch {
+    throw new ApiError(0, "Can’t reach the server. Is the backend running?");
+  }
+  if (!res.ok) throw parseError(res.status, await res.json().catch(() => null));
+  const match = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "");
+  return { blob: await res.blob(), filename: match?.[1] ?? "download" };
+}

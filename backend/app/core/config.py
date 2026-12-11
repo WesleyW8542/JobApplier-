@@ -85,6 +85,22 @@ class Settings(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     ai_request_timeout_seconds: float = 120.0
 
+    # --- Background automation (M14) ---
+    automation_paused: bool = False  # global emergency stop: the worker claims nothing
+    worker_poll_seconds: float = 2.0
+    worker_lease_seconds: int = 900  # a task running longer than this is presumed crashed
+
+    # --- Reports and alerts (M15) ---
+    # Optional outgoing mail. Without SMTP_HOST, reports stay in the in-app outbox.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    smtp_starttls: bool = True  # STARTTLS on 587; set false only with smtp_ssl or localhost
+    smtp_ssl: bool = False  # implicit TLS (usually port 465)
+    app_url: str = "http://localhost:3000"  # links in reports point here
+
     @property
     def cookie_secure(self) -> bool:
         return self.environment is Environment.PRODUCTION

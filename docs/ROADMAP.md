@@ -19,9 +19,9 @@ dry-run automation exists and **before** autonomous submission is enabled (M17).
 | 10 | Credential management ✅ | Password generator, encrypted vault, Accounts & Credentials page, manual accounts, isolation tests | `feat: implement encrypted credential vault` |
 | 11 | Email integration ✅ | Provider interface, Gmail OAuth, Outlook OAuth, token storage, Email Connections page, mock mailbox tests | `feat: integrate Gmail OAuth authentication` · `feat: add Outlook email integration` |
 | 12 | Portal registration & login ✅ | Account detection, ATS auth adapters, registration, email verification, saved-credential login, persistent browser sessions, mock portals | `feat: implement career portal account registration` · `feat: add email address verification workflow` · `feat: implement persistent browser sessions` |
-| 13 | Credential export/import | Encrypted backup, password-manager CSV, Bitwarden/1Password import, re-auth gates | `feat: add secure credential export and import` |
-| 14 | Background automation | Durable queue (D3), schedules, retries, crash recovery, emergency pause | `feat: implement scheduled job processing` |
-| 15 | Email reporting | Daily report, urgent clarification alerts, outcomes and AI usage | `feat: add daily email reporting` |
+| 13 | Credential export/import ✅ | Encrypted backup, password-manager CSV, Bitwarden/1Password import, re-auth gates | `feat: add secure credential export and import` |
+| 14 | Background automation ✅ | Durable queue (D3), schedules, retries, crash recovery, emergency pause | `feat: implement scheduled job processing` |
+| 15 | Email reporting ✅ | Daily report, urgent clarification alerts, outcomes and AI usage | `feat: add daily email reporting` |
 | 16 | Recruitment email monitoring | Classification, application matching, status updates, deadlines, Recruitment Inbox, report extension | `feat: implement recruitment email tracking` |
 | 17 | Production readiness | Security review, isolation and E2E suites, accessibility, deployment docs, README; enable Review and Autonomous modes | `test: verify multi-user data isolation` · `docs: document deployment and architecture` |
 

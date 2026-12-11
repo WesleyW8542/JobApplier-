@@ -4,12 +4,14 @@ An AI-assisted job discovery and application platform. It finds recently posted
 jobs, scores them against a candidate's confirmed profile, prepares applications with
 grounded, personalized answers, and asks the candidate whenever it isn't sure.
 
-> **Status: Milestone 12 of 17.** Accounts, the candidate profile, resume/transcript upload
+> **Status: Milestone 15 of 17.** Accounts, the candidate profile, resume/transcript upload
 > with reviewed auto-extraction, a searchable Markdown knowledge base with an answer library,
 > interchangeable AI providers (your own Claude Code/Codex plan, API keys or local models),
 > job discovery from public job boards you follow, explained match scoring, and local application
 > previews with answer review work end to end. The app now includes an encrypted credential
-> vault, Gmail and Outlook connection setup, and a local practice portal.
+> vault with encrypted backup and password-manager import/export, Gmail and Outlook
+> connection setup, a local practice portal, a background worker with an emergency pause,
+> and daily reports.
 > See
 > [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
 
@@ -46,7 +48,7 @@ git clone https://github.com/WesleyW8542/JobApplier-.git
 cd JobApplier-
 copy .env.example .env
 
-docker compose up -d                 # Postgres + Redis
+docker compose up -d                 # Postgres (+ Redis, currently unused)
 
 cd backend
 py -3.13 -m venv .venv
@@ -59,6 +61,18 @@ cd ..\frontend
 npm install
 npm run dev                          # http://localhost:3000 → create an account
 ```
+
+## Run the background worker
+
+Automation and daily reports run in a separate process. From `backend`, in a second terminal:
+
+```powershell
+.\.venv\Scripts\python -m app.worker          # Ctrl+C stops it after the current task
+```
+
+Turn automation on and set limits on the **Automation** page; set up reports on **Reports &
+Activity**. **Pause all automation** stops it at once. Drafts stop at the local preview, and
+nothing is submitted.
 
 ## Run an application preview
 

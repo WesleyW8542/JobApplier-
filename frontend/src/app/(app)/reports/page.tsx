@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/planned-page";
+import { PageHeader } from "@/components/page-header";
+import { ReportsWorkspace } from "@/components/reports-workspace";
 
 export const metadata: Metadata = { title: "Reports & Activity" };
 
 export default function Page() {
   return (
-    <PlannedPage
-      href="/reports"
-      plannedFeatures={[
-        "Daily report history",
-        "Application statistics",
-        "AI usage and estimated cost",
-        "Provider switches explained",
-        "System errors",
-        "Account and recruitment activity",
-      ]}
-    />
+    <>
+      <PageHeader
+        title="Reports & Activity"
+        description="Daily summaries of new matches, applications, questions waiting for you and AI usage."
+      />
+      <ReportsWorkspace />
+    </>
   );
 }

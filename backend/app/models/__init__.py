@@ -2,6 +2,7 @@
 
 from app.models.ai import AIProviderConfig, AISettings, AIUsageEvent, ProviderSwitchEvent
 from app.models.application import Application, ApplicationEvent
+from app.models.automation import AutomationSettings, TaskRun, WorkerHeartbeat
 from app.models.base import Base
 from app.models.clarification import Clarification
 from app.models.credential import CareerAccount, CredentialAudit, VaultKey
@@ -12,9 +13,13 @@ from app.models.knowledge import Answer, AnswerVersion, KnowledgeChunk, Knowledg
 from app.models.matching import JobMatch
 from app.models.portal import PortalSession
 from app.models.profile import CandidateProfile, Education, Experience, Project
+from app.models.report import NotificationSettings, Report
 from app.models.user import User, UserSession
 
 __all__ = [
+    "AutomationSettings",
+    "TaskRun",
+    "WorkerHeartbeat",
     "AIProviderConfig",
     "AISettings",
     "AIUsageEvent",
@@ -42,7 +47,9 @@ __all__ = [
     "JobSourceRef",
     "KnowledgeChunk",
     "KnowledgeFile",
+    "NotificationSettings",
     "Project",
+    "Report",
     "User",
     "UserSession",
 ]

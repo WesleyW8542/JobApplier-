@@ -83,3 +83,36 @@ class AuditOut(BaseModel):
     account_id: uuid.UUID
     action: str
     created_at: datetime
+
+
+class BackupExportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    passphrase: SecretStr = Field(min_length=12, max_length=1024)
+
+
+class CsvExportIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    flavor: Literal["bitwarden", "generic"] = "bitwarden"
+    # A plaintext export must be asked for explicitly, not just by calling the endpoint.
+    acknowledge_plaintext: Literal[True]
+
+
+class ImportPreviewEntry(BaseModel):
+    index: int
+    company: str
+    domain: str
+    username: str
+    status: Literal["new", "duplicate", "invalid"]
+    reason: str | None
+
+
+class ImportPreviewOut(BaseModel):
+    format: str
+    entries: list[ImportPreviewEntry]
+
+
+class ImportResultOut(BaseModel):
+    imported: int
+    skipped: int

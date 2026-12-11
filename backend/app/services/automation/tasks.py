@@ -1,0 +1,227 @@
+"""Task handlers. Each takes the worker context, a DB session and the claimed task.
+
+Rules every handler follows:
+* Work only for the task's own user, and re-check the user's pause flag between steps
+  (report tasks only read and summarise, so they don't need automation turned on).
+* Never submit anything: drafts stop at the local preview (D22), like the manual flow.
+* Raise ``TaskError`` with a message safe to show; ``retry`` says whether a retry can help.
+* Results hold counts and ids only, never profile text, credentials or AI output.
+"""
+
+import asyncio
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+import httpx
+from sqlalchemy import exists, select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.models.application import Application
+from app.models.automation import AutomationSettings, TaskRun
+from app.models.jobs import Job
+from app.models.matching import JobMatch
+from app.services.ai.router import AIRouter, AIUnavailableError, NoProviderConfiguredError
+from app.services.applications import service as applications
+from app.services.automation import queue
+from app.services.discovery import service as discovery
+from app.services.documents.storage import FileStorage
+from app.services.matching import service as matching
+from app.services.reports import mailer
+from app.services.reports import service as reports
+
+
+class TaskError(Exception):
+    def __init__(self, message: str, *, retry: bool) -> None:
+        super().__init__(message)
+        self.retry = retry
+
+
+@dataclass
+class WorkerContext:
+    settings: Settings
+    ai_router: AIRouter
+    storage: FileStorage
+    discovery_transport: httpx.AsyncBaseTransport | None = None
+
+
+Handler = Callable[[WorkerContext, Session, TaskRun], dict[str, Any]]
+
+
+def _settings(db: Session, user_id: uuid.UUID) -> AutomationSettings | None:
+    db.expire_all()  # see a pause pressed while this task was running
+    return db.scalar(select(AutomationSettings).where(AutomationSettings.user_id == user_id))
+
+
+def _check_active(db: Session, user_id: uuid.UUID) -> AutomationSettings:
+    prefs = _settings(db, user_id)
+    if prefs is None or not prefs.enabled:
+        raise TaskError("Automation is turned off.", retry=False)
+    if prefs.paused:
+        raise TaskError("Automation is paused.", retry=False)
+    return prefs
+
+
+def discover(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    _check_active(db, task.user_id)
+    fetched = new_jobs = errors = 0
+    for source in [s for s in discovery.list_sources(db, task.user_id) if s.enabled]:
+        _check_active(db, task.user_id)
+        outcome = asyncio.run(discovery.fetch_source(db, source, transport=ctx.discovery_transport))
+        fetched += 1
+        new_jobs += outcome.new_jobs
+        errors += source.last_status == "error"
+    queue.enqueue(db, task.user_id, "match", f"match:{task.id}")
+    db.commit()
+    return {"sources": fetched, "new_jobs": new_jobs, "source_errors": errors}
+
+
+def _recommended(db: Session, user_id: uuid.UUID, *, eligible_only: bool):
+    prefs = discovery.get_preferences(db, user_id)
+    threshold = prefs.min_score if prefs else 60
+    statuses = ["eligible"] if eligible_only else ["eligible", "needs_review"]
+    return (
+        select(JobMatch)
+        .join(Job, Job.id == JobMatch.job_id)
+        .where(
+            JobMatch.user_id == user_id,
+            JobMatch.score >= threshold,
+            JobMatch.eligibility_status.in_(statuses),
+            JobMatch.state != "dismissed",
+            Job.status == "open",
+            discovery.visible_to(user_id),
+        )
+        .order_by(JobMatch.score.desc(), JobMatch.id)
+    )
+
+
+def match(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    prefs = _check_active(db, task.user_id)
+    updated, total = matching.refresh(db, task.user_id)
+    ai_queued = drafts_queued = 0
+
+    if prefs.auto_ai_score:
+        room = prefs.ai_daily_limit - queue.count_today(db, task.user_id, "ai_score")
+        if room > 0:
+            rows = db.scalars(
+                _recommended(db, task.user_id, eligible_only=False)
+                .where(JobMatch.ai_score.is_(None))
+                .limit(room)
+            ).all()
+            for m in rows:
+                # Keyed by the match inputs: rescored only when the profile or job changes.
+                key = f"ai:{task.user_id}:{m.job_id}:{m.inputs_hash[:16]}"
+                ai_queued += queue.enqueue(
+                    db, task.user_id, "ai_score", key, payload={"job_id": str(m.job_id)}
+                )
+
+    if prefs.prepare_drafts:
+        room = prefs.drafts_daily_limit - queue.count_today(db, task.user_id, "prepare_draft")
+        if room > 0:
+            has_draft = exists().where(
+                Application.user_id == task.user_id, Application.job_id == JobMatch.job_id
+            )
+            rows = db.scalars(
+                _recommended(db, task.user_id, eligible_only=True).where(~has_draft).limit(room)
+            ).all()
+            for m in rows:
+                drafts_queued += queue.enqueue(
+                    db,
+                    task.user_id,
+                    "prepare_draft",
+                    f"draft:{task.user_id}:{m.job_id}",
+                    payload={"job_id": str(m.job_id)},
+                )
+    db.commit()
+    return {
+        "matches_updated": updated,
+        "visible_jobs": total,
+        "ai_scores_queued": ai_queued,
+        "drafts_queued": drafts_queued,
+    }
+
+
+def _job(db: Session, task: TaskRun) -> Job:
+    try:
+        job_id = uuid.UUID(str(task.payload.get("job_id")))
+    except ValueError as exc:
+        raise TaskError("This task is missing its job.", retry=False) from exc
+    job = discovery.get_job(db, task.user_id, job_id)
+    if job is None:
+        raise TaskError("The job is no longer visible to you.", retry=False)
+    return job
+
+
+def ai_score(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    _check_active(db, task.user_id)
+    job = _job(db, task)
+    try:
+        m = asyncio.run(matching.ai_score(db, ctx.ai_router, task.user_id, job))
+    except NoProviderConfiguredError as exc:
+        raise TaskError(str(exc), retry=False) from exc
+    except AIUnavailableError as exc:
+        outcomes = ", ".join(f"{a.provider.value}: {a.outcome}" for a in exc.attempts)
+        # Rate limits and outages may clear; a refusal or missing sign-in won't by itself.
+        transient = {"rate_limited", "timeout", "unavailable", "invalid_output"}
+        retry = any(a.outcome in transient for a in exc.attempts)
+        raise TaskError(f"No AI provider could score this job ({outcomes}).", retry=retry) from exc
+    return {"job_id": str(job.id), "score": m.score, "ai_score": m.ai_score}
+
+
+def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    _check_active(db, task.user_id)
+    job = _job(db, task)
+    detail = applications.prepare(db, task.user_id, job.id)
+    # A stable request id per task: a retried task doesn't add a second preview event.
+    request_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}")
+    detail = applications.dry_run(db, task.user_id, detail.id, request_id, ctx.storage)
+    return {"job_id": str(job.id), "application_id": str(detail.id), "status": detail.status}
+
+
+def _when(task: TaskRun, field: str) -> datetime:
+    try:
+        return datetime.fromisoformat(str(task.payload.get(field)))
+    except ValueError as exc:
+        raise TaskError("This report task is missing its period.", retry=False) from exc
+
+
+def _deliver(ctx: WorkerContext, db: Session, report) -> None:
+    try:
+        reports.deliver(db, ctx.settings, report)
+    except mailer.MailError as exc:
+        # The report stays readable in the app; a retry tries the mail server again.
+        raise TaskError(str(exc), retry=True) from exc
+
+
+def daily_report(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    report = reports.generate_daily(db, ctx.settings, task.user_id, _when(task, "period_end"))
+    _deliver(ctx, db, report)
+    return {"report_id": str(report.id), "delivery": report.delivery}
+
+
+def urgent_alert(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    report = reports.generate_urgent(
+        db,
+        ctx.settings,
+        task.user_id,
+        _when(task, "since"),
+        _when(task, "until"),
+        key=f"urgent:{task.idempotency_key}",
+    )
+    if report is None:
+        return {"report_id": None, "delivery": "skipped"}
+    _deliver(ctx, db, report)
+    return {"report_id": str(report.id), "delivery": report.delivery}
+
+
+HANDLERS: dict[str, Handler] = {
+    "discover": discover,
+    "match": match,
+    "ai_score": ai_score,
+    "prepare_draft": prepare_draft,
+    "daily_report": daily_report,
+    "urgent_alert": urgent_alert,
+}

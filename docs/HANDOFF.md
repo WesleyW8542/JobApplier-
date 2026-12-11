@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 12._
+_Last updated: 2026-12-11, end of Milestone 15._
 
 ## State
-Milestones 1–9 are committed. The owner reviews and commits Milestones 10–12 manually.
-Wait for the owner's go-ahead before starting Milestone 13.
+Milestones 1–12 are committed. The owner reviews and commits Milestones 13–15 manually.
+Wait for the owner's go-ahead before starting Milestone 16.
 
 ## Environment notes (Windows 11 dev box)
 - Docker Desktop running; `docker compose up -d` gives Postgres 17 + pgvector and Redis.
@@ -96,8 +96,34 @@ user id in the join condition. The frontend calls `POST /api/matches/refresh` be
   owner and domain. The simulated remote account lives in memory and resets on restart.
 - Apply migrations through `1dc5c0bb5059` after pulling the batch.
 
-## Next recommended tasks (Milestone 13: Credential export and import)
+## Credential transfer (M13) in brief
+- `services/credentials/backup.py` (scrypt + AES-GCM `.jabackup`), `formats.py` (parsers and
+  CSV writers, size and item caps), `transfer.py` (export, preview, import with dedup by
+  username digest). Routes sit under `/api/credentials/export/*` and `/import*`, all
+  `RecentAuthDep`. Import is stateless: the file is uploaded again on confirm (D27).
 
-1. Add encrypted backups and password-manager CSV export behind recent authentication.
-2. Add Bitwarden and 1Password import with validation, deduplication and preview.
-3. Verify import and export with synthetic entries, including failures and user isolation.
+## Background automation (M14) in brief
+- `services/automation/queue.py` is the Postgres queue (D3). `tasks.py` holds the handlers
+  and `HANDLERS`, `service.py` holds settings, `tick` (scheduler), status and heartbeats.
+  `app/worker.py` is the process. Add a task kind by writing a handler that takes
+  `(ctx, db, task)`, returns ids/counts, raises `TaskError(msg, retry=)`, and registering it.
+- Run it with `.\.venv\Scripts\python -m app.worker` from `backend` (`--once` drains the
+  queue and exits). Leases default to 15 minutes (`WORKER_LEASE_SECONDS`).
+- Tests drive `run_pending(ctx, sessionmaker)` with a `WorkerContext` whose discovery
+  transport is mocked; see `tests/test_automation.py::ctx_for`.
+- Redis is still unused (D3).
+
+## Reports (M15) in brief
+- `services/reports/content.py` (allow-listed builder and plain-text rendering),
+  `mailer.py` (stdlib SMTP, TLS required for remote hosts), `service.py` (settings, `tick`
+  for daily reports and hourly-limited alerts, generate, deliver, preview). Report tasks
+  `daily_report` and `urgent_alert` run through the automation queue but ignore the
+  per-user automation pause (`queue.NOTIFY_KINDS`).
+- Anything added to a report must come through `content.py` and be safe to email (D29).
+- Apply migrations through `e34c190c9da8` after pulling the batch.
+
+## Next recommended tasks (Milestone 16: Recruitment email monitoring)
+
+1. Read recruitment mail through the existing read-only OAuth connections, as untrusted input.
+2. Classify messages, link them to applications, extract deadlines, and build the Recruitment Inbox.
+3. Extend the daily report through `reports/content.py` with recruitment updates.

@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## 0.15.0 — Milestone 15: Daily reports and alerts
+
+- A daily report at your chosen hour and time zone: new jobs and recommended matches,
+  drafts to review, questions waiting for you, AI usage (requests, tokens, paid API calls,
+  reported cost) and automation results.
+- Urgent alerts when an application question needs your answer, at most once an hour.
+- Reports page with history, a "preview today" button and delivery settings.
+- Optional email delivery through your own SMTP server (env vars); reports always stay in
+  the app. Reports never include passwords, saved logins, your answers or question text.
+
+## 0.14.0 — Milestone 14: Background automation
+
+- A background worker (`python -m app.worker`) runs discovery, matching, AI scoring and draft
+  preparation on a schedule, from a durable Postgres task queue with retries and crash recovery.
+- Automation page: turn it on, choose what it does and set daily limits; see worker status
+  and task history; run it now.
+- One-click emergency pause per account, plus `AUTOMATION_PAUSED` to stop every worker.
+- Drafts stop at the local preview. Nothing is ever submitted automatically.
+
+## 0.13.0 — Milestone 13: Credential export and import
+
+- Download an encrypted backup of your saved logins, protected by a passphrase you choose.
+- Export a Bitwarden or generic CSV for your password manager, with a clear warning first.
+- Import JobApplier backups, Bitwarden (CSV or unencrypted JSON), 1Password (.1pux or CSV)
+  and browser CSVs; preview what's new, duplicate or unusable, then pick what to import.
+- Every export and import asks for your password again and appears in Vault activity.
+
 ## 0.12.0 — Milestone 12: Portal registration and login
 
 - Practice explicit account creation, registration email checks and saved-credential sign-in.

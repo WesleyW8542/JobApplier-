@@ -384,3 +384,70 @@ def test_practice_portal_accounts_and_sessions_are_owner_scoped(app):
     # A copied ciphertext cannot resume the other user's browser state.
     assert run(bob)["status"] == "signed_in"
     assert run(alice)["status"] == "reused"
+
+
+def test_credential_exports_contain_only_the_owners_logins(app):
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    alice.post("/api/credentials", json={"domain": "careers.example.com", "company": "Example",
+                                         "username": "alice@example.com", "password": "pw-a"})
+    bob.post("/api/credentials", json={"domain": "jobs.example.org", "company": "Sample",
+                                       "username": "bob@example.org", "password": "pw-b"})
+    text = bob.post("/api/credentials/export/csv",
+                    json={"flavor": "generic", "acknowledge_plaintext": True}).text
+    assert "bob@example.org" in text and "pw-b" in text
+    assert "alice@example.com" not in text and "pw-a" not in text
+
+
+def test_automation_settings_tasks_and_pause_are_owner_scoped(app):
+    from app.services.automation import queue
+
+    alice, bob = make_client(app), make_client(app)
+    alice_id = register(alice, "alice@example.com")["id"]
+    register(bob, "bob@example.com")
+    alice.put("/api/automation/settings", json={"enabled": True, "ai_daily_limit": 7})
+    alice.post("/api/automation/run-now")
+
+    assert bob.get("/api/automation/tasks").json() == []
+    bob_status = bob.get("/api/automation/status").json()
+    assert bob_status["settings"]["enabled"] is False and bob_status["task_counts"] == {}
+    assert bob_status["settings"]["ai_daily_limit"] == 10
+
+    # Bob pausing his own automation does not hold up Alice's queue.
+    bob.post("/api/automation/pause")
+    assert alice.get("/api/automation/status").json()["settings"]["paused"] is False
+    with app.state.sessionmaker() as db:
+        task = queue.claim(db, 60)
+        assert task is not None and str(task.user_id) == alice_id
+
+
+def test_reports_and_report_settings_are_owner_scoped(app):
+    import uuid
+
+    from app.models.report import Report
+    from app.services.automation import queue
+
+    alice, bob = make_client(app), make_client(app)
+    a = register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    with app.state.sessionmaker() as db:
+        report = Report(
+            user_id=uuid.UUID(a["id"]),
+            kind="daily",
+            report_key="k",
+            period_start=queue.now(),
+            period_end=queue.now(),
+            subject="s",
+            body_text="alice's report",
+            content={},
+        )
+        db.add(report)
+        db.commit()
+        rid = report.id
+    assert bob.get("/api/reports").json() == []
+    assert bob.get(f"/api/reports/{rid}").status_code == 404
+    assert alice.get(f"/api/reports/{rid}").json()["body_text"] == "alice's report"
+    assert bob.get("/api/reports/settings").json()["unread"] == 0
+    alice.put("/api/reports/settings", json={"daily_report": True, "timezone": "Asia/Tokyo"})
+    assert bob.get("/api/reports/settings").json()["settings"]["timezone"] == "UTC"

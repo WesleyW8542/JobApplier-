@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
-import { PlannedPage } from "@/components/planned-page";
+import { AutomationWorkspace } from "@/components/automation-workspace";
+import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "Automation" };
 
 export default function Page() {
   return (
-    <PlannedPage
-      href="/automation"
-      plannedFeatures={[
-        "Dry run, Review and Autonomous modes",
-        "Discovery and processing schedules",
-        "Daily application limits",
-        "Submission permissions",
-        "Report delivery time and time zone",
-        "Emergency pause",
-      ]}
-    />
+    <>
+      <PageHeader
+        title="Automation"
+        description="Schedule discovery, matching and draft preparation in the background, with an emergency pause."
+      />
+      <AutomationWorkspace />
+    </>
   );
 }

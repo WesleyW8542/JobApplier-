@@ -45,8 +45,11 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `email_connections` | 11 | user_id, provider, address, scopes[], token_ciphertext, is_primary, verification_enabled, tracking_enabled, status |
 | `browser_sessions` | 12 | user_id, career_account_id, storage_state_ciphertext, expires_at, status |
 | `verification_tasks` | 12 | user_id, career_account_id, expected_sender_domain, started_at, expires_at, attempts, status (code/link never stored) |
-| `task_runs` | 14 | user_id, kind, idempotency_key (unique), state, attempts, last_error, scheduled_for |
-| `notification_settings`, `reports` | 15 | user_id, delivery time and time zone; report summary JSONB, sent_at |
+| `automation_settings` | 14 ✅ | user_id (unique), enabled, paused, paused_at, discovery_interval_hours, auto_ai_score, ai_daily_limit, prepare_drafts, drafts_daily_limit, next_discovery_at |
+| `task_runs` | 14 ✅ | user_id, kind, idempotency_key (unique), state (queued/running/succeeded/failed/cancelled), attempts, max_attempts, scheduled_for, started_at, finished_at, lease_expires_at, payload JSONB (ids only), result JSONB (counts and ids), last_error (safe text); index (state, scheduled_for) for claiming |
+| `worker_heartbeats` (shared) | 14 ✅ | worker_id, started_at, seen_at; no user data |
+| `notification_settings` | 15 ✅ | user_id (unique), daily_report, report_hour, timezone (IANA), email_delivery, urgent_alerts, next_report_at, last_alert_check_at |
+| `reports` | 15 ✅ | user_id, kind (daily/urgent), report_key (unique), period_start/end, subject, body_text (plain text), content JSONB (allow-listed counts, titles, companies), delivery (outbox/sent/failed), sent_at, delivery_error, read_at |
 | `recruitment_messages` | 16 | user_id, email_connection_id, provider_message_id (unique per connection), category, company, application_id NULL, deadlines JSONB, actions, reviewed, web_link |
 
 \* Sensitive answers are stored only when the user explicitly confirms them; they are never inferred.

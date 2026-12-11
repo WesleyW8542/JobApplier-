@@ -34,10 +34,25 @@ and is checked to be unique against the user's other vault entries.
 Create, edit, reveal and remove require authentication within the last five minutes.
 Each action creates a `credential_audit` entry. Revealed values clear from the page after 30 seconds.
 
-## Export and import (M13)
-- **Encrypted backup (recommended):** JSON → encrypted with a key derived from a user-chosen
-  passphrase (scrypt or Argon2id KDF + AES-GCM). Streamed, never stored server-side.
-- **Password-manager CSV:** explicit warning + confirmation + re-auth. Columns: name,
-  company, url, username, email, password, notes. Generated on demand, never emailed.
-- **Import:** encrypted backups, Bitwarden and 1Password CSV/JSON. Temp files are deleted
-  in a `finally` block.
+## Export and import (M13) ✅
+Code: `services/credentials/backup.py` (format), `formats.py` (parsers and CSV writers),
+`transfer.py` (vault side). Every endpoint needs a password check in the last five minutes,
+answers with `Cache-Control: private, no-store`, and writes one audit row per account.
+- **Encrypted backup (recommended):** `.jabackup` JSON. scrypt (N=2^17, r=8, p=1, random
+  16-byte salt) derives a key from a passphrase of at least 12 characters; AES-256-GCM
+  encrypts `{exported_at, accounts:[{company, domain, username, password}]}`. The header
+  (format, version, KDF parameters, nonce) is authenticated as associated data. On import
+  N must be a power of two between 2^15 and 2^20, so a crafted file can't demand unbounded
+  memory. Built and returned in the response; never stored on the server.
+- **Password-manager CSV:** Bitwarden's documented header, or generic
+  `name,url,username,password,note` (1Password, browsers). The request must carry
+  `acknowledge_plaintext: true`. Spreadsheet formulas are neutralised in the name column
+  only; usernames and passwords are written exactly so the logins keep working.
+- **Import:** JobApplier backups, Bitwarden CSV and unencrypted JSON, 1Password `.1pux` and
+  CSV, and browser CSVs (columns matched by name). Encrypted Bitwarden exports are refused
+  with instructions. Preview and import are two calls on the same uploaded file: nothing
+  from the file is stored between them. Preview masks usernames and marks each entry new,
+  duplicate (already saved or repeated in the file) or invalid with a reason (no password,
+  no username, no http(s) website, not a login, archived). Import saves the selected new
+  entries in one transaction. Limits: 5 MB file, 20 MB unzipped `export.data`, 2,000 items,
+  250 saved logins.

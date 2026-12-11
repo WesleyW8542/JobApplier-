@@ -44,6 +44,9 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | Job matching: AI requests carry minimal labelled candidate facts (no name, contact details, links, work-authorization or sponsorship answers); postings fenced as untrusted; AI strengths must cite supplied facts or are dropped; eligibility never infers personal attributes | ✅ M7 |
 | SSRF guard for arbitrary user-supplied URLs (manual job URLs, browser agent) | ⏳ M8 |
 | Envelope-encrypted vault, KEK outside DB | ⏳ M10 |
+| Credential export/import: password check within 5 minutes, passphrase-encrypted backups (scrypt + AES-256-GCM, bounded KDF cost), explicit opt-in for plaintext CSV, `no-store` responses, per-account audit, nothing stored between preview and import, size and item caps, zip read by exact member name | ✅ M13 |
+| Background automation: opt-in per step, daily AI and draft caps, drafts stop at the local preview (no setting can submit), one-click per-user pause without re-auth plus global `AUTOMATION_PAUSED`, handlers re-check the pause between steps, task records hold ids and counts only, crash messages are generic | ✅ M14 |
+| Reports and alerts: allow-listed content (no vault, answers, documents, mail, AI text or question text), plain text only, job-board text flattened (control/bidi characters removed), sent only to the account's own address, TLS required for remote SMTP, SMTP password from env only and never logged, delivery errors name the exception type, not the server reply | ✅ M15 |
 | OAuth token encryption, revocation on disconnect | ⏳ M11 |
 | Sender and domain validation, link allowlists, phishing checks for verification mail | ⏳ M12 |
 | Audit log for sensitive actions | ⏳ M10 |

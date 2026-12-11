@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Eye, LockKeyhole, Pencil, Plus, Trash2 } from "lucide-react";
+import { CredentialTransferPanel } from "@/components/credential-transfer-panel";
 import { inputClass } from "@/components/form";
 import { PracticePortalPanel } from "@/components/practice-portal-panel";
 import { useReauth } from "@/components/reauth-dialog";
@@ -205,6 +206,7 @@ export function AccountsWorkspace() {
           ))}
         </ul>
       </section>
+      <CredentialTransferPanel withReauth={withReauth} onImported={() => mutate(async () => undefined)} />
       <PracticePortalPanel onUpdate={refresh} />
       {dialog}
     </div>

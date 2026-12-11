@@ -113,17 +113,57 @@ fact ids; uncited ones are dropped and counted. The shown score blends 70% AI wi
 so one model answer can't swing a job from bottom to top; an AI result is marked stale when
 the inputs it saw change. Ineligible jobs are never "recommended".
 
+### D27 — Credential backups: scrypt + AES-GCM, stateless two-step import (M13)
+Backups use the `cryptography` library's scrypt and AES-256-GCM with the header as
+associated data: a standard construction, no custom primitives. scrypt was chosen over
+Argon2id because `cryptography` provides it directly; `argon2-cffi` only offers password
+hashing, not key derivation. Import is preview-then-confirm with the same file uploaded
+twice, instead of holding parsed plaintext on the server between steps. That costs one
+extra upload and parse, but an abandoned preview leaves nothing behind. Formats whose
+documentation is incomplete (1Password CSV headers, Bitwarden's encrypted-export marker,
+the 1PUX Login category) are parsed tolerantly: columns by name, encrypted values by
+shape, logins by password field.
+
+### D28 — Automation is opt-in, capped, pausable and never submits (M14)
+Background automation is off until the user turns it on. Each step is opt-in on its own.
+Discovery and matching are cheap and local. AI scoring has a daily cap because it can spend
+the user's plan or API budget. It goes through the existing router, so fallback consent (D5)
+still applies. Draft preparation stops at the local preview, like the manual flow (D22).
+No setting can submit anything. The emergency pause is per user and needs no password, so
+stopping is always one click away. Queued tasks are kept, not deleted, and handlers re-check
+the pause between steps. `AUTOMATION_PAUSED=true` stops every worker. Turning automation off
+cancels queued work. The worker is a separate process (`python -m app.worker`), not a thread
+inside the API. That way a long browser run never blocks requests, and the API can restart
+without losing tasks.
+
+### D29 — Reports are allow-listed summaries, delivered in-app or by SMTP (M15)
+The report builder reads only counts, job titles and companies, application statuses, AI usage
+totals and task outcomes. It never touches the vault, profile answers, documents, mail or
+AI-written text. Even question text is left out of reports and alerts. Questions can be
+sensitive, and the app shows them after sign-in. Reports are plain text, so job-board text
+can't inject HTML, and that text is flattened to one line with control and bidi characters
+removed. Every report is kept in an in-app outbox. Email is optional, through standard-library
+SMTP configured by env vars, so there is no paid service and no new dependency. It requires TLS
+for remote servers and goes only to the account's own address. A configurable recipient would
+let the app mail arbitrary people. Urgent alerts for new questions are limited to one an
+hour. The automation pause doesn't hold reports, since they only read; the global switch
+does.
+
 ### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
 On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
 DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.
 
-### D3 — Task queue — Proposed (M14)
+### D3 — Task queue: a small Postgres queue — Accepted (M14)
 Celery does not officially support Windows, and the local worker *must* run on the
-Windows host (Playwright windows, the user's Claude Code and Codex logins). Options: (a) Celery
-with workers in Docker plus `--pool=solo` locally; (b) a Postgres-backed queue
-(`SELECT … FOR UPDATE SKIP LOCKED`, e.g. Procrastinate), which removes Redis entirely
-and makes tasks durable in the same DB. Leaning (b) for fewer moving parts. Redis
-stays in `docker-compose.yml` until decided.
+Windows host (Playwright windows, the user's Claude Code and Codex logins). Options were
+(a) Celery with workers in Docker plus `--pool=solo` locally, or (b) a Postgres-backed queue.
+Chosen: (b), written in-house in about 150 lines (`services/automation/queue.py`) rather than
+adding Procrastinate. A `task_runs` table holds the queue. Claims use `SELECT … FOR UPDATE SKIP
+LOCKED`. Each claim carries a lease, so a crashed worker's task is requeued. Retries back off
+exponentially, and a unique idempotency key makes enqueueing safe to repeat. Tasks are durable
+in the same database and the same backups, and there's no broker to run. Redis stays in
+`docker-compose.yml` but is unused. It may come back for rate-limit counters (M17) or be
+removed.
 
 ### D4 — One structured AI contract — Accepted (M1)
 Providers implement only `run_structured`, `check_connection` and `get_usage_status`

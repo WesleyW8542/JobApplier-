@@ -5,6 +5,7 @@ from app.api.routes import (
     answers,
     applications,
     auth,
+    automation,
     clarifications,
     credentials,
     documents,
@@ -14,6 +15,7 @@ from app.api.routes import (
     matches,
     portal,
     profile,
+    reports,
     system,
 )
 
@@ -32,3 +34,5 @@ api_router.include_router(clarifications.router, tags=["clarifications"])
 api_router.include_router(credentials.router, tags=["credentials"])
 api_router.include_router(email.router, tags=["email"])
 api_router.include_router(portal.router, tags=["portal"])
+api_router.include_router(automation.router, tags=["automation"])
+api_router.include_router(reports.router, tags=["reports"])

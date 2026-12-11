@@ -1,7 +1,7 @@
 # Progress
 
-**Current milestone:** 12, Practice portal registration and login. Milestones 10–12 await owner review and commit.
-**Next:** 13, Credential export and import.
+**Current milestone:** 15, Daily reports and alerts: complete. The 13–15 batch is awaiting owner review.
+**Next:** 16, Recruitment email monitoring.
 
 ## Done
 ### Milestone 1: Foundation (commit `af0b799`)
@@ -107,8 +107,34 @@ docs, Docker Compose.
 - Persist encrypted, expiring Playwright state by user and login domain. A valid session is
   reused before opening credentials from the vault.
 
+### Milestone 13: Credential export and import
+- Passphrase-encrypted `.jabackup` export and restore (scrypt + AES-256-GCM)
+- Bitwarden and generic CSV export behind an explicit plaintext acknowledgement
+- Import from JobApplier backups, Bitwarden CSV/JSON, 1Password 1PUX/CSV and browser CSV with
+  a masked preview, duplicate detection and selective, all-or-nothing import
+- Backup and transfer panel on Accounts & Credentials; per-account audit of every transfer
+
+### Milestone 14: Background automation
+- `automation_settings`, `task_runs` and `worker_heartbeats` tables; a Postgres queue with
+  `SKIP LOCKED` claims, leases, exponential backoff, idempotency keys and crash recovery (D3)
+- Worker process `python -m app.worker` (`--once` for a single pass): heartbeat, recovery,
+  scheduler tick and task loop; logs ids only
+- Tasks: discover (followed sources), match (refresh, then queue AI scores and drafts within
+  daily caps), AI score (through the router and its consent rules), prepare draft (local
+  preview only)
+- Automation page: emergency pause/resume, worker status, settings, run now, task history (D28)
+
+### Milestone 15: Daily reports and alerts
+- `notification_settings` and `reports` tables; daily reports at a local hour (DST-aware) and
+  urgent question alerts (at most hourly) scheduled by the worker through the same queue
+- Allow-listed, plain-text report content: jobs, applications, pending questions (company and
+  title only), AI usage, automation outcomes (D29)
+- In-app outbox with read state and preview; optional SMTP delivery to the account's own
+  address with TLS required and retries on failure
+- Reports & Activity page: delivery settings, history and report viewer
+
 ## Test status
-Backend: 254 passing against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
+Backend: 294 passing (M13: 11 transfer tests + 1 isolation test; M14: 14 automation tests + 1 isolation test; M15: 12 report tests + 1 isolation test) against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
 The Windows Credential Manager probe used a temporary synthetic entry. Gmail and Outlook OAuth
 were tested against mocks. Chromium verified synthetic registration, email verification, login,
 challenge pauses, encrypted session reuse, and isolation. A browser walkthrough through
@@ -131,9 +157,16 @@ with a fake provider only at that milestone).
 - Gmail and Outlook require separate OAuth app registrations before a live mailbox check.
 - The latest preview screenshot can contain profile details and the résumé filename.
   It is kept in the application row, with the same at-rest protection as the profile.
-- No password reset or email verification for our own accounts yet (needs email sending, M15).
+- No password reset or email verification for our own accounts yet. SMTP sending exists since M15,
+  but the account flows aren't built.
 - Lockout is per account (a known email can be locked out temporarily); per-IP limits come in M17.
-- Header "Dry run" badge is static until per-user modes (M14).
+- Header "Dry run" badge is static: Review and Autonomous modes aren't implemented, and
+  automation never submits.
+- The worker must be started by hand (`python -m app.worker`); there is no Windows service or
+  tray launcher yet. Reports and automation only run while it is running.
+- Email reports need your own SMTP settings; Gmail/Outlook OAuth is read-only and isn't used
+  to send. Without SMTP, reports stay in the app.
+- Daily caps count tasks created since midnight UTC, not in the user's time zone.
 - Eligibility patterns are English-only and conservative: unusual phrasing can be missed, so
   the posting itself remains the authority. Clearances aren't tracked at all.
 - List-only sources (Simplify) have no descriptions, so their scores rest on title, type and
@@ -150,7 +183,7 @@ with a fake provider only at that milestone).
   The AI can select and order source passages. The user can edit the answer before approval.
 - AI adapters are verified against mocks and a fake CLI, not live services: run a test request
   with your own provider to confirm. Plan usage for Claude Code/Codex isn't reported.
-- AI calls run inside the HTTP request for now; long tasks move to the queue in M14.
+- Manual AI calls still run inside the HTTP request; background scoring uses the queue (M14).
 - Board fetches run in the request and only on demand; scheduled discovery comes in M14.
 - Dedup misses when a board slug glues a legal suffix onto the name ("examplecorp" vs
   "Example Corp"). Lever and Ashby don't return company display names, so the board name is
