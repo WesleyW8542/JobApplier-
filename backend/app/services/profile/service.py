@@ -11,7 +11,8 @@ from app.services.profile.schemas import ProfileIn, ProfileOut
 _SCALAR_FIELDS = [
     "full_name", "email", "phone", "location", "linkedin_url", "github_url", "website_url",
     "work_authorization", "requires_sponsorship", "skills", "certifications", "languages",
-    "preferred_locations", "employment_types", "salary_expectation", "availability",
+    "preferred_locations", "employment_types", "salary_expectation", "min_hourly_pay",
+    "availability",
 ]
 
 

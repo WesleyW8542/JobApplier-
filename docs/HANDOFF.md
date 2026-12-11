@@ -142,7 +142,13 @@ user id in the join condition. The frontend calls `POST /api/matches/refresh` be
   `main.py`; account deletion is `services/auth/account_deletion.py`.
 - **Route sweep:** `tests/test_production.py` walks the OpenAPI schema. Add genuinely
   public routes to `PUBLIC` there.
-- **Migrations:** apply through `15dc23ae7023` after pulling.
+- **Migrations:** apply through `97d333688221` (minimum hourly pay) after pulling.
+- **Post-M17 additions:**
+  - Jobright lists: `discovery/sources/jobright.py`.
+  - Posted-pay parsing: `matching/pay.py`. The minimum-pay check is in `rules.eligibility`.
+  - Tailored salary answers: `clarifications/salary.py`.
+  - Résumé experience and projects: `documents/entries.py`, with
+    `POST /api/documents/{id}/extract` to read a file again.
 
 ## Beyond the roadmap (needs the owner's decision)
 1. **Employer submission:** a real ATS adapter (Greenhouse/Lever/Ashby). Needs the owner's

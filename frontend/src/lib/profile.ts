@@ -43,6 +43,7 @@ export type Profile = {
   preferred_locations: string[];
   employment_types: string[];
   salary_expectation: string | null;
+  min_hourly_pay: number | null;
   availability: string | null;
   education: Education[];
   experiences: Experience[];

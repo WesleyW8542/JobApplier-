@@ -5,7 +5,15 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.services.profile.schemas import EducationIn, OptText200, OptUrl, Tag, _opt
+from app.services.profile.schemas import (
+    EducationIn,
+    ExperienceIn,
+    OptText200,
+    OptUrl,
+    ProjectIn,
+    Tag,
+    _opt,
+)
 
 
 class DocumentKind(StrEnum):
@@ -47,7 +55,8 @@ class ApplyExtraction(BaseModel):
     """Values the user approved (and possibly edited) on the review screen.
 
     Scalars that are present overwrite the profile field: the user chose them
-    explicitly. Skills are merged; education entries are added or fill empty fields.
+    explicitly. Skills are merged; education, experience and project entries are added,
+    or fill empty fields of a matching entry (same school / company and title / name).
     """
 
     full_name: OptText200 = None
@@ -57,4 +66,7 @@ class ApplyExtraction(BaseModel):
     github_url: OptUrl = None
     website_url: OptUrl = None
     skills: Annotated[list[Tag], Field(default_factory=list, max_length=100)]
+    location: OptText200 = None
     education: Annotated[list[EducationIn], Field(default_factory=list, max_length=20)]
+    experiences: Annotated[list[ExperienceIn], Field(default_factory=list, max_length=20)]
+    projects: Annotated[list[ProjectIn], Field(default_factory=list, max_length=20)]

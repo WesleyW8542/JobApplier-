@@ -28,7 +28,8 @@ npm run build
 | Redaction | Parametrized synthetic secrets must never survive `redact()` |
 | Dedup | Fingerprint equivalence and non-equivalence cases |
 | Documents (M3) | Synthetic PDF and DOCX built in code (`tests/doc_factory.py`); bad-file rejection; storage in `tmp_path`; apply-merge rules |
-| Extraction (M3) | Synthetic resume and transcript text; false-positive traps (Spring semester, Go team) |
+| Extraction (M3, extended post-M17) | Synthetic resume and transcript text; false-positive traps (Spring semester, Go team); experience in one-line, two-line, pipe and single-term layouts, wrapped bullets, no invented months for bare years, projects with links and technologies; apply merges without duplicates; re-read is owner-scoped |
+| Pay (post-M17) | Posted-pay formats from Lever, Ashby and descriptions; funding and revenue figures and other currencies ignored; minimum-pay eligibility; salary-expectation detection versus pay-history questions; tailored answers never below the minimum and never saved to the answer library |
 | Auth (M2) | Cookie flags, hashing, lockout, enumeration resistance, CSRF, revocation |
 | Knowledge (M4) | Path rules and chunking as pure unit tests; FTS ranking and snippets against real Postgres; zip import with Obsidian folders, bad names, non-UTF-8 and zip-bomb cases |
 | Answer library (M4) | Versioning and restore; company-specific answers never suggested for other companies |

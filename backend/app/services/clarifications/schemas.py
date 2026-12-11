@@ -43,6 +43,7 @@ class ClarificationOut(BaseModel):
         "provider_setup",
         "provider_unavailable",
         "grounded",
+        "salary",
     ]
     suggestion: str | None
     citations: list[Citation]

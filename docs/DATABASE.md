@@ -20,7 +20,7 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 |---|---|---|
 | `users` | 2 ✅ | email (unique, normalized), password_hash (argon2id), failed_login_count, locked_until |
 | `sessions` | 2 ✅ | user_id, token_hash (SHA-256 of cookie token), expires_at, last_reauth_at |
-| `candidate_profiles` | 2 ✅ | user_id (unique), contact, links, work_authorization*, requires_sponsorship*, skills[], certifications[], languages[], preferred_locations[], employment_types[], salary, availability |
+| `candidate_profiles` | 2 ✅ | user_id (unique), contact, links, work_authorization*, requires_sponsorship*, skills[], certifications[], languages[], preferred_locations[], employment_types[], salary, min_hourly_pay (numeric, USD/hour, null = none; post-M17), availability |
 | `education`, `experiences`, `projects` | 2 ✅ | user_id, position (order), structured fields; dates as YYYY-MM |
 | `documents` | 3 ✅ | user_id, kind, label, is_default, filename (display), content_type, size_bytes, sha256 (unique per user), storage_key, parse_status, text_content, extraction JSONB, extraction_status |
 | `knowledge_files` | 4 ✅ | user_id, path (unique per user), content (≤100k chars) |

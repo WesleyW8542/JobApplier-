@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- **Minimum pay:** set a minimum hourly pay on your profile. Jobs whose posted pay is below
+  it are marked ineligible. Jobs that don't post pay still show.
+- **Salary questions:** "What are your salary expectations?" is pre-filled from that role's
+  posted pay, never below your minimum, for you to approve. Questions about current or
+  past pay still wait for you.
+- **Résumé upload:**
+  - It now suggests work experience (company, title, location, dates, bullet points),
+    projects (name, link, technologies) and your location, alongside the existing contact
+    details, skills and education.
+  - **Fill profile from this** re-reads a résumé you've already uploaded.
+
 ## 1.0.0 — Milestone 17: Production readiness
 
 - Review and Autonomous modes: submit reviewed applications yourself, or let automation

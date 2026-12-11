@@ -14,8 +14,9 @@ from app.services.ai.router import AIRouter, AIUnavailableError, NoProviderConfi
 from app.services.answers.schemas import AnswerIn
 from app.services.answers.service import create_answer
 from app.services.applications.service import ApplicationNotFound, lock_application
-from app.services.clarifications import grounding
+from app.services.clarifications import grounding, salary
 from app.services.clarifications.schemas import ApprovalIn, ClarificationOut, QuestionIn
+from app.services.profile.service import get_profile
 
 _MAX_QUESTIONS = 12
 
@@ -116,6 +117,15 @@ def add_question(
     credential = grounding.is_credential_question(body.question)
     sensitive = credential or body.sensitive or grounding.is_sensitive(body.question)
     reason = "credential" if credential else "sensitive" if sensitive else "review"
+    suggestion, citations = None, []
+    if not credential and salary.is_salary_expectation(body.question):
+        # Pay is per role: answered from the posting and the user's minimum, never from AI,
+        # and kept out of the shared answer library (sensitive).
+        drafted = salary.suggest(job, get_profile(db, user_id))
+        sensitive = True
+        if drafted:
+            suggestion, citations = drafted
+            reason = "salary"
     item = Clarification(
         user_id=user_id,
         application_id=application.id,
@@ -123,6 +133,8 @@ def add_question(
         question_key=key,
         sensitive=sensitive,
         reason=reason,
+        suggestion=suggestion,
+        citations=citations,
     )
     db.add(item)
     if application.status != "awaiting_answers":

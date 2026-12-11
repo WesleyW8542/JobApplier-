@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, ChevronDown, Info, X } from "lucide-react";
 import { inputClass } from "@/components/form";
 import { api, ApiError } from "@/lib/api";
-import type { DocumentDetail, EducationSuggestion } from "@/lib/documents";
+import type { DocumentDetail, EducationSuggestion, ExperienceSuggestion, ProjectSuggestion } from "@/lib/documents";
 import type { Profile } from "@/lib/profile";
 
 const CONTACT_FIELDS = [
@@ -14,10 +14,16 @@ const CONTACT_FIELDS = [
   ["linkedin_url", "LinkedIn"],
   ["github_url", "GitHub"],
   ["website_url", "Website"],
+  ["location", "Location"],
 ] as const;
 type ContactKey = (typeof CONTACT_FIELDS)[number][0];
 
 type Choice = { use: boolean; value: string };
+type ExperienceChoice = ExperienceSuggestion & { use: boolean };
+type ProjectChoice = Omit<ProjectSuggestion, "technologies"> & { technologies: string; use: boolean };
+
+const sameJob = (a: { company: string; title: string }, b: { company: string; title: string }) =>
+  a.company.toLowerCase() === b.company.toLowerCase() && a.title.toLowerCase() === b.title.toLowerCase();
 
 /**
  * Lets the user approve, edit or skip each suggestion. Nothing is written to the
@@ -37,6 +43,8 @@ export function ExtractionReview({
   const [contact, setContact] = useState<Partial<Record<ContactKey, Choice>>>({});
   const [skills, setSkills] = useState<Record<string, boolean>>({});
   const [education, setEducation] = useState<(EducationSuggestion & { use: boolean })[]>([]);
+  const [experiences, setExperiences] = useState<ExperienceChoice[]>([]);
+  const [projects, setProjects] = useState<ProjectChoice[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -60,12 +68,31 @@ export function ExtractionReview({
         use: true,
       }));
       setEducation(edu);
+      // Entries missing a company or title can't be saved until the user fills them in.
+      setExperiences(
+        (ex.experiences ?? []).map((e) => ({
+          ...e,
+          use: Boolean(e.company && e.title) && !p.experiences.some((x) => sameJob(x, e)),
+        })),
+      );
+      setProjects(
+        (ex.projects ?? []).map((pr) => ({
+          ...pr,
+          technologies: pr.technologies.join(", "),
+          use: !p.projects.some((x) => x.name.toLowerCase() === pr.name.toLowerCase()),
+        })),
+      );
     }).catch((e) => setError(e instanceof Error ? e.message : "Couldn’t load your profile."));
   }, [ex]);
 
   if (!ex) return null;
   const nothingFound =
-    CONTACT_FIELDS.every(([k]) => !ex[k]) && ex.skills.length === 0 && ex.education.length === 0 && !ex.gpa;
+    CONTACT_FIELDS.every(([k]) => !ex[k]) &&
+    ex.skills.length === 0 &&
+    ex.education.length === 0 &&
+    !ex.experiences?.length &&
+    !ex.projects?.length &&
+    !ex.gpa;
 
   async function apply() {
     setSaving(true);
@@ -75,7 +102,31 @@ export function ExtractionReview({
       education: education
         .filter((e) => e.use)
         .map((e) => ({ school: e.school, degree: e.degree, field_of_study: e.field_of_study, end_date: e.end_date, gpa: e.gpa })),
+      experiences: experiences
+        .filter((e) => e.use)
+        .map((e) => ({
+          company: e.company,
+          title: e.title,
+          location: e.location,
+          start_date: e.start_date,
+          end_date: e.end_date,
+          description: e.description,
+        })),
+      projects: projects
+        .filter((pr) => pr.use)
+        .map((pr) => ({
+          name: pr.name,
+          url: pr.url,
+          technologies: pr.technologies.split(",").map((t) => t.trim()).filter(Boolean),
+          description: pr.description,
+        })),
     };
+    const incomplete = experiences.find((e) => e.use && !(e.company.trim() && e.title.trim()));
+    if (incomplete) {
+      setSaving(false);
+      setError("Each work experience you add needs a company and a title.");
+      return;
+    }
     for (const [key] of CONTACT_FIELDS) {
       const c = contact[key];
       if (c?.use && c.value.trim()) body[key] = c.value.trim();
@@ -223,6 +274,67 @@ export function ExtractionReview({
           </fieldset>
         )}
 
+        {profile && experiences.length > 0 && (
+          <fieldset>
+            <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-400">Work experience</legend>
+            <div className="space-y-3">
+              {experiences.map((e, i) => {
+                const set = (patch: Partial<ExperienceChoice>) =>
+                  setExperiences(experiences.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                const exists = profile.experiences.some((x) => sameJob(x, e));
+                return (
+                  <div key={i} className={`rounded-lg border p-4 ${e.use ? "border-slate-200" : "border-dashed border-slate-200 opacity-60"}`}>
+                    <label className="mb-3 flex items-center gap-2 text-sm font-medium text-slate-700">
+                      <input type="checkbox" checked={e.use} onChange={(ev) => set({ use: ev.target.checked })} className="size-4 rounded border-slate-300 text-indigo-600" />
+                      {exists ? "Fill in missing details for this role" : "Add this role"}
+                    </label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <MiniField label="Company" value={e.company} onChange={(v) => set({ company: v ?? "" })} />
+                      <MiniField label="Title" value={e.title} onChange={(v) => set({ title: v ?? "" })} />
+                      <MiniField label="Location" value={e.location} onChange={(v) => set({ location: v })} />
+                      <div className="grid grid-cols-2 gap-3">
+                        <MiniField label="Start (YYYY-MM)" value={e.start_date} onChange={(v) => set({ start_date: v })} />
+                        <MiniField label="End (YYYY-MM)" value={e.end_date} onChange={(v) => set({ end_date: v })} />
+                      </div>
+                      <MiniArea label="Description" value={e.description} onChange={(v) => set({ description: v })} />
+                    </div>
+                    <Source text={e.source} />
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">Read from your resume’s layout. Check the company and title, and leave the end date empty for a current role.</p>
+          </fieldset>
+        )}
+
+        {profile && projects.length > 0 && (
+          <fieldset>
+            <legend className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-400">Projects</legend>
+            <div className="space-y-3">
+              {projects.map((pr, i) => {
+                const set = (patch: Partial<ProjectChoice>) =>
+                  setProjects(projects.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                const exists = profile.projects.some((x) => x.name.toLowerCase() === pr.name.toLowerCase());
+                return (
+                  <div key={i} className={`rounded-lg border p-4 ${pr.use ? "border-slate-200" : "border-dashed border-slate-200 opacity-60"}`}>
+                    <label className="mb-3 flex items-center gap-2 text-sm font-medium text-slate-700">
+                      <input type="checkbox" checked={pr.use} onChange={(ev) => set({ use: ev.target.checked })} className="size-4 rounded border-slate-300 text-indigo-600" />
+                      {exists ? "Fill in missing details for this project" : "Add this project"}
+                    </label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <MiniField label="Name" value={pr.name} onChange={(v) => set({ name: v ?? "" })} />
+                      <MiniField label="Link" value={pr.url} onChange={(v) => set({ url: v })} />
+                      <MiniField label="Technologies (comma separated)" value={pr.technologies} onChange={(v) => set({ technologies: v ?? "" })} />
+                      <MiniArea label="Description" value={pr.description} onChange={(v) => set({ description: v })} />
+                    </div>
+                    <Source text={pr.source} />
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+
         {doc.text_preview && (
           <details className="group rounded-md bg-slate-50 px-3 py-2">
             <summary className="flex cursor-pointer list-none items-center gap-1 text-sm text-slate-600">
@@ -258,6 +370,20 @@ function Source({ text }: { text: string }) {
     <p className="mt-1 truncate font-mono text-[11px] text-slate-400" title={text}>
       Found in: “{text}”
     </p>
+  );
+}
+
+function MiniArea({ label, value, onChange }: { label: string; value: string | null; onChange: (v: string | null) => void }) {
+  return (
+    <label className="block text-xs font-medium text-slate-600 sm:col-span-2">
+      {label}
+      <textarea
+        rows={3}
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
+        className={`${inputClass} mt-1`}
+      />
+    </label>
   );
 }
 

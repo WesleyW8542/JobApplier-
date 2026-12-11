@@ -220,7 +220,25 @@ export function ProfileEditor() {
               })}
             </div>
           </fieldset>
-          <TextField label="Salary expectation" placeholder="e.g. $30–40/hour" value={profile.salary_expectation} onChange={(v) => update({ salary_expectation: v })} error={err("salary_expectation")} />
+          <TextField label="Salary expectation" placeholder="e.g. $30–40/hour" hint="Used for salary questions when a role doesn't post its pay." value={profile.salary_expectation} onChange={(v) => update({ salary_expectation: v })} error={err("salary_expectation")} />
+          <Field label="Minimum pay ($ per hour)" hint="Jobs that post pay below this are skipped. Jobs that don't post pay still show." error={err("min_hourly_pay")}>
+            {(id, describedBy) => (
+              <input
+                id={id}
+                type="number"
+                min={0}
+                max={1000}
+                step="0.5"
+                inputMode="decimal"
+                placeholder="e.g. 25"
+                value={profile.min_hourly_pay ?? ""}
+                aria-describedby={describedBy}
+                aria-invalid={err("min_hourly_pay") ? true : undefined}
+                onChange={(e) => update({ min_hourly_pay: e.target.value === "" ? null : Number(e.target.value) })}
+                className={inputClass}
+              />
+            )}
+          </Field>
           <TextField label="Availability" placeholder="e.g. Summer 2027, 40 hrs/week" value={profile.availability} onChange={(v) => update({ availability: v })} error={err("availability")} />
         </div>
       </Section>

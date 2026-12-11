@@ -1,9 +1,9 @@
 """Deterministic extraction of profile suggestions from resume or transcript text.
 
-No AI here (that arrives in Milestone 5). Everything is a *suggestion* with the
-source line it came from; nothing reaches the profile until the user reviews it.
-Work experience and projects are left to AI-assisted extraction later, because
-layout-based heuristics for them are unreliable.
+No AI here: resume text never leaves the machine for this. Everything is a *suggestion*
+with the source line it came from; nothing reaches the profile until the user reviews it.
+Work experience and projects use layout heuristics (entries.py) that cover common resume
+formats; the user fixes or unticks anything they get wrong.
 """
 
 import re
@@ -11,6 +11,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.services.documents import entries
+from app.services.documents.entries import ExperienceSuggestion, ProjectSuggestion
 from app.services.documents.skills import SECTION_ONLY, SKILLS
 
 
@@ -35,8 +37,11 @@ class ExtractionResult(BaseModel):
     linkedin_url: Suggestion | None = None
     github_url: Suggestion | None = None
     website_url: Suggestion | None = None
+    location: Suggestion | None = None
     skills: list[str] = Field(default_factory=list)
     education: list[EducationSuggestion] = Field(default_factory=list)
+    experiences: list[ExperienceSuggestion] = Field(default_factory=list)
+    projects: list[ProjectSuggestion] = Field(default_factory=list)
     gpa: Suggestion | None = None
     warnings: list[str] = Field(default_factory=list)
 
@@ -77,9 +82,18 @@ SECTION_HEADERS = {
     "skills": re.compile(
         r"^(technical skills|skills|technologies|tech stack|languages\s*(&|and)\s*tools)\b", re.I
     ),
+    "experience": re.compile(
+        r"^(experience|work experience|professional experience|relevant experience|"
+        r"employment|work history)\b",
+        re.I,
+    ),
+    "projects": re.compile(
+        r"^(projects|personal projects|academic projects|selected projects|technical projects)\b",
+        re.I,
+    ),
     "other": re.compile(
-        r"^(experience|work experience|professional experience|projects|personal projects|"
-        r"leadership|activities|awards|honors|certifications|publications|volunteer)\b",
+        r"^(leadership|activities|awards|honors|certifications|publications|volunteer|"
+        r"interests|references|coursework|relevant coursework)\b",
         re.I,
     ),
 }
@@ -98,6 +112,11 @@ def _sections(lines: list[str]) -> dict[int, str]:
                     break
         out[i] = current
     return out
+
+
+def _is_header(line: str) -> bool:
+    stripped = line.strip(" :•-").strip()
+    return len(stripped) <= 40 and any(rx.match(stripped) for rx in SECTION_HEADERS.values())
 
 
 def _first(rx: re.Pattern[str], lines: list[str]) -> Suggestion | None:
@@ -207,6 +226,15 @@ def extract(text: str, kind: str) -> ExtractionResult:
             result.github_url = Suggestion(value=_normalize_url(gh.value), source=gh.source)
         result.website_url = _website(lines)
         result.skills = _skills(lines, sections)
+        if found := entries.location(lines):
+            result.location = Suggestion(value=found[0], source=found[1])
+        headers = {i for i, ln in enumerate(lines) if _is_header(ln)}
+        for name, parse, target in (
+            ("experience", entries.experiences, result.experiences),
+            ("projects", entries.projects, result.projects),
+        ):
+            block = [ln for i, ln in enumerate(lines) if sections[i] == name and i not in headers]
+            target.extend(parse(block))
 
     if kind in ("resume", "transcript"):
         result.education = _education(lines, sections)

@@ -56,7 +56,10 @@ export function DocumentsManager() {
       const doc = await api<DocumentDetail>(path, { method, body: form });
       await refresh();
       const ex = doc.extraction;
-      const hasSuggestions = ex && (ex.skills.length || ex.education.length || ex.email || ex.full_name || ex.gpa || ex.warnings.length);
+      const hasSuggestions =
+        ex &&
+        (ex.skills.length || ex.education.length || ex.experiences?.length || ex.projects?.length ||
+          ex.email || ex.full_name || ex.gpa || ex.warnings.length);
       if (hasSuggestions) setReviewing(doc);
       setMessage({ tone: "ok", text: `${file.name} uploaded.${hasSuggestions ? " Review the suggestions below." : ""}` });
     } catch (e) {
@@ -78,6 +81,15 @@ export function DocumentsManager() {
       setReviewing(await api<DocumentDetail>(`/documents/${id}`));
     } catch (e) {
       setMessage({ tone: "error", text: e instanceof Error ? e.message : "Couldn’t open document." });
+    }
+  }
+
+  async function readAgain(id: string) {
+    try {
+      setReviewing(await api<DocumentDetail>(`/documents/${id}/extract`, { method: "POST" }));
+      await refresh();
+    } catch (e) {
+      setMessage({ tone: "error", text: e instanceof Error ? e.message : "Couldn’t read the document again." });
     }
   }
 
@@ -209,6 +221,11 @@ export function DocumentsManager() {
                   {d.extraction_status === "pending_review" && (
                     <button type="button" onClick={() => openReview(d.id)} className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100">
                       <Sparkles className="size-3.5" aria-hidden /> Review suggestions
+                    </button>
+                  )}
+                  {d.extraction_status === "reviewed" && d.kind === "resume" && d.parse_status === "parsed" && (
+                    <button type="button" onClick={() => readAgain(d.id)} className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50" title="Read this resume again and review what it adds to your profile">
+                      <Sparkles className="size-3.5" aria-hidden /> Fill profile from this
                     </button>
                   )}
                   <a href={`/api/documents/${d.id}/file`} target="_blank" rel="noopener noreferrer" className="rounded-md p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-900" title="Open" aria-label={`Open ${d.filename}`}>

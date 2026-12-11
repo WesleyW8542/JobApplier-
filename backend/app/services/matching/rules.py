@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field
 
 from app.models.jobs import Job, JobPreferences
 from app.services.discovery.sources.common import guess_employment_type
+from app.services.matching.pay import money, parse_pay
 from app.services.matching.signals import PostingSignals, canonical_skill, mentions, read_posting
 from app.services.profile.schemas import ProfileOut
 
@@ -19,7 +20,7 @@ MAX_LISTED_SKILLS = 15
 # toward neutral so one matching word in a bare title can't produce a top score.
 FULL_EVIDENCE_SKILLS = 3
 # Bump when scoring or eligibility logic changes, so stored results are recomputed.
-RULES_VERSION = "2"
+RULES_VERSION = "3"
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Candidate:
     locations: list[str] = field(default_factory=list)
     remote_ok: bool = True
     employment_types: list[str] = field(default_factory=list)
+    min_hourly_pay: float | None = None
 
     def fingerprint(self) -> str:
         return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
@@ -68,6 +70,7 @@ def build_candidate(profile: ProfileOut, prefs: JobPreferences | None) -> Candid
         ),
         remote_ok=prefs.remote_ok if prefs else True,
         employment_types=sorted(set(types)),
+        min_hourly_pay=float(profile.min_hourly_pay) if profile.min_hourly_pay else None,
     )
 
 
@@ -79,6 +82,7 @@ def job_fingerprint_for_match(job: Job) -> str:
         str(job.remote),
         job.employment_type or "",
         job.status,
+        job.salary_text or "",
     ]
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
@@ -184,6 +188,36 @@ def eligibility(job: Job, c: Candidate, s: PostingSignals) -> tuple[str, list[di
                     "graduation",
                     "pass",
                     f"Your graduation year ({c.graduation_year}) is mentioned.",
+                )
+            )
+    if c.min_hourly_pay:
+        pay = parse_pay(job.salary_text, job.description)
+        minimum = f"{money(c.min_hourly_pay)} per hour"
+        if pay is None:
+            pass  # unposted pay never blocks a job; the user can still decide
+        elif pay.hourly_high < c.min_hourly_pay:
+            checks.append(
+                _check(
+                    "pay",
+                    "fail",
+                    f"The posted pay ({pay.label()}) is below your minimum ({minimum}).",
+                )
+            )
+        elif pay.hourly_low < c.min_hourly_pay:
+            checks.append(
+                _check(
+                    "pay",
+                    "pass",
+                    f"Only the top of the posted range ({pay.label()}) meets your "
+                    f"minimum ({minimum}).",
+                )
+            )
+        else:
+            checks.append(
+                _check(
+                    "pay",
+                    "pass",
+                    f"The posted pay ({pay.label()}) meets your minimum ({minimum}).",
                 )
             )
     results = {ch["result"] for ch in checks}

@@ -6,6 +6,7 @@ export const CLARIFICATION_REASON = {
   provider_setup: "Set up an AI provider to draft from your notes.",
   provider_unavailable: "The AI provider could not finish. Try again or write your own answer.",
   grounded: "Drafted using the passages below. Review the wording before approving.",
+  salary: "Drafted from this role's posted pay and your minimum. Review before approving.",
 } as const;
 
 export type Clarification = {

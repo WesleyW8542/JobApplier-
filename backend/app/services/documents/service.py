@@ -186,7 +186,15 @@ def apply_extraction(db: Session, doc: Document, body: ApplyExtraction) -> None:
     current = profiles.get_profile(db, doc.user_id)
     data = current.model_dump()
 
-    for field in ("full_name", "email", "phone", "linkedin_url", "github_url", "website_url"):
+    for field in (
+        "full_name",
+        "email",
+        "phone",
+        "linkedin_url",
+        "github_url",
+        "website_url",
+        "location",
+    ):
         value = getattr(body, field)
         if value is not None:
             data[field] = value
@@ -197,20 +205,46 @@ def apply_extraction(db: Session, doc: Document, body: ApplyExtraction) -> None:
             data["skills"].append(skill)
             known.add(skill.lower())
 
-    for new in body.education:
-        match = next(
-            (e for e in data["education"] if e["school"].lower() == new.school.lower()), None
+    def same_school(a: dict, b: dict) -> bool:
+        return a["school"].lower() == b["school"].lower()
+
+    def same_job(a: dict, b: dict) -> bool:
+        return (a["company"].lower(), a["title"].lower()) == (
+            b["company"].lower(),
+            b["title"].lower(),
         )
-        if match is None:
-            data["education"].append(new.model_dump())
-        else:  # fill gaps only; never overwrite what the user already confirmed
-            for key, value in new.model_dump().items():
-                if match.get(key) in (None, "") and value is not None:
-                    match[key] = value
+
+    def same_project(a: dict, b: dict) -> bool:
+        return a["name"].lower() == b["name"].lower()
+
+    for key, items, same in (
+        ("education", body.education, same_school),
+        ("experiences", body.experiences, same_job),
+        ("projects", body.projects, same_project),
+    ):
+        for new in items:
+            entry = new.model_dump()
+            match = next((e for e in data[key] if same(e, entry)), None)
+            if match is None:
+                data[key].append(entry)
+            else:  # fill gaps only; never overwrite what the user already confirmed
+                for field, value in entry.items():
+                    if match.get(field) in (None, "", []) and value not in (None, "", []):
+                        match[field] = value
 
     # Set before replace_profile, whose commit then saves both changes atomically.
     doc.extraction_status = "reviewed"
     profiles.replace_profile(db, doc.user_id, ProfileIn.model_validate(data))
+
+
+def reextract(db: Session, doc: Document) -> Document:
+    """Read an already-uploaded file again with the current extractor, for review."""
+    if doc.text_content is None:
+        raise DocumentError("No text could be read from this file. Upload a text-based PDF.")
+    doc.extraction = extraction.as_dict(extraction.extract(doc.text_content, doc.kind))
+    doc.extraction_status = "pending_review"
+    db.commit()
+    return doc
 
 
 def dismiss_extraction(db: Session, doc: Document) -> None:

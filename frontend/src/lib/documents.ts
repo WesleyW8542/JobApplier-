@@ -35,6 +35,24 @@ export type EducationSuggestion = {
   source: string;
 };
 
+export type ExperienceSuggestion = {
+  company: string;
+  title: string;
+  location: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  description: string | null;
+  source: string;
+};
+
+export type ProjectSuggestion = {
+  name: string;
+  url: string | null;
+  technologies: string[];
+  description: string | null;
+  source: string;
+};
+
 export type Extraction = {
   full_name: Suggestion | null;
   email: Suggestion | null;
@@ -42,8 +60,12 @@ export type Extraction = {
   linkedin_url: Suggestion | null;
   github_url: Suggestion | null;
   website_url: Suggestion | null;
+  // Missing in extractions stored before these fields existed.
+  location?: Suggestion | null;
   skills: string[];
   education: EducationSuggestion[];
+  experiences?: ExperienceSuggestion[];
+  projects?: ProjectSuggestion[];
   gpa: Suggestion | null;
   warnings: string[];
 };

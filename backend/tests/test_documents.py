@@ -164,3 +164,35 @@ def test_sanitize_filename_unit():
     assert sanitize_filename("C:\\Users\\x\\cv\x00\x1f.pdf") == "cv.pdf"
     assert sanitize_filename("") == "document"
     assert len(sanitize_filename("a" * 500 + ".pdf")) == 200
+
+
+def test_apply_adds_experience_and_projects_once(client):
+    register(client, "ada@example.com")
+    doc = upload(client, PDF).json()
+    [job] = doc["extraction"]["experiences"]
+    assert (job["company"], job["title"]) == ("Example Corp", "Software Engineering Intern")
+    body = {
+        "location": "Springfield, IL",
+        "experiences": [
+            {k: job[k] for k in ("company", "title", "start_date", "end_date", "description")}
+        ],
+        "projects": [{"name": "Widget", "technologies": ["Python"], "url": "https://example.com"}],
+    }
+    assert client.post(f"/api/documents/{doc['id']}/apply", json=body).status_code == 204
+    # Reading the same resume again and applying it again doesn't duplicate entries.
+    again = client.post(f"/api/documents/{doc['id']}/extract")
+    assert again.status_code == 200 and again.json()["extraction_status"] == "pending_review"
+    assert client.post(f"/api/documents/{doc['id']}/apply", json=body).status_code == 204
+    profile = client.get("/api/profile").json()
+    assert profile["location"] == "Springfield, IL"
+    assert [e["company"] for e in profile["experiences"]] == ["Example Corp"]
+    assert profile["experiences"][0]["start_date"] == "2026-06"
+    assert [p["name"] for p in profile["projects"]] == ["Widget"]
+
+
+def test_reextract_is_owner_scoped(client):
+    register(client, "ada@example.com")
+    doc = upload(client, PDF).json()
+    client.post("/api/auth/logout")
+    register(client, "bob@example.com")
+    assert client.post(f"/api/documents/{doc['id']}/extract").status_code == 404

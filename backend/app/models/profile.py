@@ -4,7 +4,9 @@ Sensitive answers (work authorization, sponsorship) are nullable and stay NULL
 until the user sets them explicitly. The app never infers them.
 """
 
-from sqlalchemy import Boolean, Integer, String, Text, UniqueConstraint
+from decimal import Decimal
+
+from sqlalchemy import Boolean, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -36,6 +38,8 @@ class CandidateProfile(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     preferred_locations: Mapped[list[str]] = _str_array()
     employment_types: Mapped[list[str]] = _str_array()
     salary_expectation: Mapped[str | None] = mapped_column(String(200))
+    # Lowest acceptable pay in USD per hour. Jobs posting less are skipped (M17+).
+    min_hourly_pay: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
     availability: Mapped[str | None] = mapped_column(String(200))
 
 

@@ -108,6 +108,8 @@ class ProfileIn(BaseModel):
     preferred_locations: TagList
     employment_types: TagList
     salary_expectation: OptText200 = None
+    # USD per hour. None means no minimum.
+    min_hourly_pay: Annotated[float | None, Field(ge=0, le=1000)] = None
     availability: OptText200 = None
 
     education: Annotated[list[EducationIn], Field(default_factory=list, max_length=20)]

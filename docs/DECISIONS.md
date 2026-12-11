@@ -195,6 +195,33 @@ re-checked between preview and submit.
 - **Route sweep:** a test walks the OpenAPI schema and asserts that every non-public route
   rejects unauthenticated requests, so a new route can't silently ship without `AuthDep`.
 
+### D33 — Pay: a hard minimum and tailored salary answers, by rules (post-M17)
+- **Minimum pay:** the profile holds one minimum in USD per hour. Matching marks a job
+  ineligible only when its *posted* pay is entirely below the minimum. Unposted pay never
+  blocks a job, because most lists don't post it.
+- **Reading pay:** posted pay comes from the board's salary field (read leniently) or the
+  description. A description amount needs a `$` and an explicit period, so "$10M funding"
+  isn't read as pay. Other currencies are ignored rather than converted.
+- **Salary-expectation answers:** these are composed by rules from the posting and the
+  minimum. They are never sent to AI, never ask for less than the minimum, and are approved
+  per application. They're kept out of the shared answer library, because pay differs by
+  role.
+- **Pay history:** questions about current or past pay aren't drafted. Answering them, or
+  not, is the user's call.
+
+### D34 — Résumé experience and projects by layout rules, reviewed (post-M17)
+- **How it works:** the M3 extractor now also suggests work experience, projects and
+  location. An entry starts at a line with a date range (or a single dated term on a line
+  naming a role). The line above, or below, supplies the company and title. Bullets become
+  the description, with wrapped lines rejoined.
+- **Why rules, not AI:** the résumé stays on the machine, and the output is predictable.
+  Mistakes are caught on the review screen, where every entry is editable and
+  incomplete ones start unticked.
+- **Not supported:** unusual layouts (two columns, tables) produce fewer suggestions, not
+  wrong saved data.
+- **Applying:** applying fills gaps in matching entries and never overwrites confirmed
+  values, so re-reading a résumé is safe.
+
 ### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
 On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
 DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.

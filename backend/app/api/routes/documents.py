@@ -150,6 +150,16 @@ def apply_my_extraction(
     documents.apply_extraction(db, _get_or_404(db, ctx.user.id, document_id), body)
 
 
+@router.post("/{document_id}/extract", response_model=DocumentDetail)
+def reextract_my_document(document_id: uuid.UUID, ctx: AuthDep, db: DbDep) -> DocumentDetail:
+    """Read the stored text again, e.g. after the extractor learned new fields."""
+    try:
+        doc = documents.reextract(db, _get_or_404(db, ctx.user.id, document_id))
+    except documents.DocumentError as exc:
+        raise _handle(exc) from exc
+    return _detail(doc)
+
+
 @router.post("/{document_id}/dismiss", status_code=status.HTTP_204_NO_CONTENT)
 def dismiss_my_extraction(document_id: uuid.UUID, ctx: AuthDep, db: DbDep) -> None:
     documents.dismiss_extraction(db, _get_or_404(db, ctx.user.id, document_id))
