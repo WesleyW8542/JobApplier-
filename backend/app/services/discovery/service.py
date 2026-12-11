@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.jobs import Job, JobPreferences, JobSource, JobSourceRef
 from app.models.matching import JobMatch
+from app.services.discovery import places
 from app.services.discovery.base import JobSourceAdapter, NormalizedJob
 from app.services.discovery.schemas import PreferencesIO, SourceKind
 from app.services.discovery.sources.ashby import AshbyAdapter
@@ -330,6 +331,14 @@ def visible_to(user_id: uuid.UUID):
     )
 
 
+def _place_clause(term: str):
+    """A US state matches its name or code as whole words; anything else is a substring."""
+    patterns = places.state_patterns(term)
+    if patterns is None:
+        return Job.location.ilike(_like(term), escape="\\")
+    return or_(*[Job.location.op("~*")(p) for p in patterns])
+
+
 def _like(term: str) -> str:
     escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
@@ -359,7 +368,7 @@ def _preference_clauses(prefs: JobPreferences, now: datetime) -> list:
     for k in prefs.exclude_keywords:
         clauses.append(~Job.title.ilike(_like(k), escape="\\"))
     if prefs.locations:
-        place = or_(*[Job.location.ilike(_like(loc), escape="\\") for loc in prefs.locations])
+        place = or_(*[_place_clause(loc) for loc in prefs.locations])
         clauses.append(or_(place, Job.remote.is_(True)) if prefs.remote_ok else place)
     elif not prefs.remote_ok:
         clauses.append(Job.remote.is_not(True))

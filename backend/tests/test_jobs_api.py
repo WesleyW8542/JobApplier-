@@ -220,3 +220,19 @@ def test_jobright_list_can_be_followed(client, boards):
     assert jobs["total"] == 3
     assert client.get("/api/jobs?remote=true").json()["total"] == 1
     assert {j["company"] for j in jobs["items"]} == {"Example Labs", "Sample Co"}
+
+
+def test_state_locations_match_by_name_or_code(client, boards):
+    register(client, "alice@example.com")
+    fetch(client, add(client, "jobright", "2026-Software-Engineer-Internship")["id"])
+
+    def matching(locations: list[str], remote_ok: bool) -> set[str]:
+        prefs = {"locations": locations, "remote_ok": remote_ok, "max_age_days": 30}
+        assert client.put("/api/jobs/preferences", json=prefs, headers=H).status_code == 200
+        items = client.get("/api/jobs?matches_preferences=true").json()["items"]
+        return {j["location"] for j in items}
+
+    # The "California + New York" quick pick: "New York, NY, United States" matches by name.
+    assert matching(["California", "New York"], False) == {"New York, NY, United States"}
+    assert matching(["Texas"], False) == {"Austin, TX"}  # by code
+    assert matching(["TX"], True) == {"Austin, TX", "Remote, United States"}

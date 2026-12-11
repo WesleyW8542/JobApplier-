@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **Locations dropdown:** the Locations preference is now a dropdown with quick picks
+  ("California + New York", major tech hubs), every US state, and a custom city option. A
+  state matches all its cities by name or postal code: California matches
+  "San Francisco, CA". "CA" no longer matches "Chicago".
 - **Minimum pay:** set a minimum hourly pay on your profile. Jobs whose posted pay is below
   it are marked ineligible. Jobs that don't post pay still show.
 - **Salary questions:** "What are your salary expectations?" is pre-filled from that role's

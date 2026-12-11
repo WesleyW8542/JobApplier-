@@ -154,7 +154,7 @@ docs, Docker Compose.
 - Deployment guide, security review with known gaps, final README.
 
 ## Test status
-Backend: 361 passing (M13: 11 + 1 isolation; M14: 14 + 1; M15: 12 + 1; M16: 19 + 1; M17: 12; post-M17 Jobright, pay and résumé entries: 36) against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
+Backend: 373 passing (M13: 11 + 1 isolation; M14: 14 + 1; M15: 12 + 1; M16: 19 + 1; M17: 12; post-M17 Jobright, pay, résumé entries and state locations: 48) against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
 The Windows Credential Manager probe used a temporary synthetic entry. Gmail and Outlook OAuth
 were tested against mocks. Chromium verified synthetic registration, email verification, login,
 challenge pauses, encrypted session reuse, and isolation. A browser walkthrough through

@@ -209,6 +209,15 @@ re-checked between preview and submit.
 - **Pay history:** questions about current or past pay aren't drafted. Answering them, or
   not, is the user's call.
 
+### D35 — State locations match as whole words (post-M17)
+- **Problem:** a preference like "California" has to match how postings write places
+  ("San Francisco, CA"), and a substring search for "CA" also hits "Chicago".
+- **Matching:** a US state name or code expands to word-bounded patterns: the full name,
+  common shorthand (NYC, Bay Area), and the postal code after a comma. The same pattern
+  text runs in Python (scoring) and PostgreSQL `~*` (the jobs filter), so both agree.
+- **Washington:** "Washington" means the state (`, WA`), not Washington, DC.
+- **Other places:** any other place keeps the original substring matching.
+
 ### D34 — Résumé experience and projects by layout rules, reviewed (post-M17)
 - **How it works:** the M3 extractor now also suggests work experience, projects and
   location. An entry starts at a line with a date range (or a single dated term on a line

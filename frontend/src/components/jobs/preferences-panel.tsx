@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LocationPicker } from "@/components/jobs/location-picker";
 import { api } from "@/lib/api";
 import { TYPE_LABELS, type EmploymentType, type Preferences } from "@/lib/jobs";
 
@@ -12,7 +13,7 @@ const split = (text: string) =>
 
 export function PreferencesPanel({ onChanged }: { onChanged: () => void }) {
   const [prefs, setPrefs] = useState<Preferences | null>(null);
-  const [text, setText] = useState({ keywords: "", exclude_keywords: "", locations: "" });
+  const [text, setText] = useState({ keywords: "", exclude_keywords: "" });
   const [status, setStatus] = useState<{ text: string; bad?: boolean } | null>(null);
 
   useEffect(() => {
@@ -22,7 +23,6 @@ export function PreferencesPanel({ onChanged }: { onChanged: () => void }) {
         setText({
           keywords: p.keywords.join(", "),
           exclude_keywords: p.exclude_keywords.join(", "),
-          locations: p.locations.join(", "),
         });
       })
       .catch((e) => setStatus({ text: e instanceof Error ? e.message : "Couldn’t load preferences.", bad: true }));
@@ -41,7 +41,6 @@ export function PreferencesPanel({ onChanged }: { onChanged: () => void }) {
           ...prefs,
           keywords: split(text.keywords),
           exclude_keywords: split(text.exclude_keywords),
-          locations: split(text.locations),
         }),
       });
       setPrefs(saved);
@@ -79,7 +78,7 @@ export function PreferencesPanel({ onChanged }: { onChanged: () => void }) {
       </p>
       {field("keywords", "Title keywords", "Comma separated. A job matches if its title contains any of these.")}
       {field("exclude_keywords", "Exclude titles with", "Comma separated, e.g. senior, staff, manager.")}
-      {field("locations", "Locations", "Comma separated, e.g. New York, Boston. Leave empty for anywhere.")}
+      <LocationPicker value={prefs.locations} onChange={(locations) => setPrefs({ ...prefs, locations })} />
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"

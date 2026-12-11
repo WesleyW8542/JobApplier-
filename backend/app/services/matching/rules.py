@@ -9,6 +9,7 @@ import json
 from dataclasses import asdict, dataclass, field
 
 from app.models.jobs import Job, JobPreferences
+from app.services.discovery import places
 from app.services.discovery.sources.common import guess_employment_type
 from app.services.matching.pay import money, parse_pay
 from app.services.matching.signals import PostingSignals, canonical_skill, mentions, read_posting
@@ -20,7 +21,7 @@ MAX_LISTED_SKILLS = 15
 # toward neutral so one matching word in a bare title can't produce a top score.
 FULL_EVIDENCE_SKILLS = 3
 # Bump when scoring or eligibility logic changes, so stored results are recomputed.
-RULES_VERSION = "3"
+RULES_VERSION = "4"
 
 
 @dataclass
@@ -227,6 +228,11 @@ def eligibility(job: Job, c: Candidate, s: PostingSignals) -> tuple[str, list[di
     return status, checks
 
 
+def _in_place(location: str, preference: str) -> bool:
+    state = places.matches(location, preference)
+    return mentions(location, preference) if state is None else state
+
+
 def rules_score(job: Job, c: Candidate, s: PostingSignals) -> tuple[int, dict]:
     text = f"{job.title}\n{job.description or ''}"
     mine = {k.lower() for k in c.skills}
@@ -252,7 +258,7 @@ def rules_score(job: Job, c: Candidate, s: PostingSignals) -> tuple[int, dict]:
         location, loc_note = WEIGHTS["location"], "Remote"
     elif not c.locations:
         location, loc_note = WEIGHTS["location"] / 2, "No location preference set"
-    elif any(mentions(loc, p) for p in c.locations):
+    elif any(_in_place(loc, p) for p in c.locations):
         location, loc_note = WEIGHTS["location"], "In a preferred location"
     else:
         location, loc_note = 0.0, "Outside your preferred locations"

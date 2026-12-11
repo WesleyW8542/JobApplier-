@@ -200,3 +200,30 @@ def test_adapter_rejects_unexpected_shape():
     odd = httpx.MockTransport(lambda r: httpx.Response(200, json={"unexpected": True}))
     with pytest.raises(SourceError):
         run(LeverAdapter(odd).fetch_board("examplelabs"))
+
+
+@pytest.mark.parametrize(
+    ("location", "term", "expected"),
+    [
+        ("San Francisco, CA", "California", True),
+        ("Mountain View, CA, United States", "CA", True),
+        ("San Jose, California", "California", True),
+        ("Chicago, IL", "California", False),  # "ca" inside a word never counts
+        ("Toronto, Canada", "California", False),
+        ("Brooklyn, NY, United States", "New York", True),
+        ("NYC", "New York", True),
+        ("Seattle, WA", "Washington", True),
+        ("Washington, DC", "Washington", False),  # the state, not the capital
+        ("Washington, DC", "District of Columbia", True),
+    ],
+)
+def test_state_preferences_match_names_and_codes(location, term, expected):
+    from app.services.discovery.places import matches
+
+    assert matches(location, term) is expected
+
+
+def test_non_state_preferences_are_left_to_substring_matching():
+    from app.services.discovery.places import matches
+
+    assert matches("Austin, TX", "Austin") is None
