@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show representative intern roles next to each GitHub tracker's Follow button.
+
 - Recommend GitHub internship trackers by track and merge followed tracker results with
   direct employer boards in Jobs. Add Astranis, IMC Trading, and Nuro to the board directory.
 - Show internships first seen in the past 24 hours and keep employer-verified publication

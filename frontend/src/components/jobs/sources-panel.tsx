@@ -24,13 +24,50 @@ const INTERNSHIP_FEEDS: {
   kind: SourceKind;
   identifier: string;
   tracks: InternshipTrack[];
+  roles: string;
 }[] = [
-  { company: "Simplify / Pitt CSC", kind: "simplify", identifier: "Summer2027-Internships", tracks: [] },
-  { company: "Jobright Software Engineering", kind: "jobright", identifier: "2026-Software-Engineer-Internship", tracks: ["software"] },
-  { company: "Jobright Data Analysis", kind: "jobright", identifier: "2026-Data-Analysis-Internship", tracks: ["data"] },
-  { company: "Jobright Product Management", kind: "jobright", identifier: "2026-Product-Management-Internship", tracks: ["product"] },
-  { company: "Jobright Engineering", kind: "jobright", identifier: "2026-Engineer-Internship", tracks: ["hardware", "security"] },
-  { company: "Internship Radar", kind: "radar", identifier: "internship-radar", tracks: ["software", "data", "hardware", "security", "product"] },
+  {
+    company: "Simplify / Pitt CSC",
+    kind: "simplify",
+    identifier: "Summer2027-Internships",
+    tracks: [],
+    roles: "Software engineering, data science, AI/ML, product management, hardware, quant trading",
+  },
+  {
+    company: "Jobright Software Engineering",
+    kind: "jobright",
+    identifier: "2026-Software-Engineer-Internship",
+    tracks: ["software"],
+    roles: "Software development, backend, full stack, embedded software",
+  },
+  {
+    company: "Jobright Data Analysis",
+    kind: "jobright",
+    identifier: "2026-Data-Analysis-Internship",
+    tracks: ["data"],
+    roles: "Data analysis, analytics, business intelligence, data science",
+  },
+  {
+    company: "Jobright Product Management",
+    kind: "jobright",
+    identifier: "2026-Product-Management-Internship",
+    tracks: ["product"],
+    roles: "Product management, analytics",
+  },
+  {
+    company: "Jobright Engineering",
+    kind: "jobright",
+    identifier: "2026-Engineer-Internship",
+    tracks: ["hardware", "security"],
+    roles: "Mechanical engineering, electrical engineering, hardware, cybersecurity",
+  },
+  {
+    company: "Internship Radar",
+    kind: "radar",
+    identifier: "internship-radar",
+    tracks: ["software", "data", "hardware", "security", "product", "quant"],
+    roles: "Software engineering, data science, AI/ML, product design, robotics, cybersecurity, quant trading",
+  },
 ];
 
 export function SourcesPanel({ track, version, onChanged }: {
@@ -119,13 +156,16 @@ export function SourcesPanel({ track, version, onChanged }: {
     !track || track === "all" || !feed.tracks.length || feed.tracks.includes(track),
   );
 
-  function sourceRow(board: { company: string; kind: SourceKind; identifier: string }) {
+  function sourceRow(board: { company: string; kind: SourceKind; identifier: string; roles?: string }) {
     const followed = sources?.some((source) =>
       source.kind === board.kind && source.identifier === board.identifier
     );
     return (
       <li key={board.company} className="flex items-center justify-between gap-3 py-2 text-sm">
-        <span>{board.company} <span className="text-xs text-slate-500">· {SOURCE_INFO[board.kind].label}</span></span>
+        <div>
+          <span>{board.company} <span className="text-xs text-slate-500">· {SOURCE_INFO[board.kind].label}</span></span>
+          {board.roles && <p className="mt-0.5 text-xs text-slate-600">{board.roles}</p>}
+        </div>
         <button
           type="button"
           aria-label={followed ? `Following ${board.company}` : `Follow ${board.company}`}

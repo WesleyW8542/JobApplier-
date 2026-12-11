@@ -7,7 +7,8 @@ implemented; the 16–17 batch is awaiting owner review.
 ## Internship tracker discovery
 
 - Jobs filters internships by track using feed categories and role titles. Sources recommends
-  relevant GitHub feeds from Simplify / Pitt CSC, Jobright, and Internship Radar.
+  relevant GitHub feeds from Simplify / Pitt CSC, Jobright, and Internship Radar, with
+  representative roles shown next to each Follow button.
 - Internship Radar imports open internships sourced from employer boards. The direct-board
   directory also includes Astranis, IMC Trading, and Nuro.
 - The internship feed defaults to the past 24 hours by first discovery. Verified publication

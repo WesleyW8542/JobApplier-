@@ -9,7 +9,8 @@ All roadmap milestones are implemented; anything further needs the owner's direc
 ## Internship discovery
 
 Jobs offers an Internship track filter. Under Boards you follow, add GitHub feeds and
-direct employer boards. Internship tracks start with jobs first seen in the last 24 hours.
+direct employer boards. Each GitHub tracker lists example roles to help users choose.
+Internship tracks start with jobs first seen in the last 24 hours.
 Use the separate verified posting-date filter to find employer-confirmed recent postings.
 Followed sources use the existing live checks while Jobs is open and scheduled discovery
 when configured. Apply the latest Alembic migration before starting the updated backend.
