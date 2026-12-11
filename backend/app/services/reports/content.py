@@ -9,7 +9,7 @@ Reports are sent as text/plain only, so there is no HTML to inject into.
 
 import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -21,6 +21,7 @@ from app.models.automation import AutomationSettings, TaskRun
 from app.models.clarification import Clarification
 from app.models.jobs import Job
 from app.models.matching import JobMatch
+from app.models.recruitment import RecruitmentMessage
 from app.services.discovery import service as discovery
 
 TOP_JOBS = 5
@@ -188,14 +189,104 @@ def _automation(db: Session, user_id: uuid.UUID, start: datetime, end: datetime)
     }
 
 
+URGENT_MAIL = ("interview", "assessment", "offer", "action_required")
+
+
+def _earliest(deadlines: list[dict[str, str]]) -> str | None:
+    return min((d["date"] for d in deadlines), default=None)
+
+
+def _recruitment(db: Session, user_id: uuid.UUID, start: datetime, end: datetime) -> dict[str, Any]:
+    """Recruitment mail by category, plus deadlines in the next week. Only category, company
+    and dates: subjects, snippets and deadline sentences are email text and stay in the app."""
+    window = (
+        RecruitmentMessage.user_id == user_id,
+        RecruitmentMessage.received_at >= start,
+        RecruitmentMessage.received_at < end,
+    )
+    rows = db.execute(
+        select(RecruitmentMessage.category, func.count())
+        .where(*window, RecruitmentMessage.suspicious.is_(False))
+        .group_by(RecruitmentMessage.category)
+    ).all()
+    suspicious = (
+        db.scalar(
+            select(func.count())
+            .select_from(RecruitmentMessage)
+            .where(*window, RecruitmentMessage.suspicious.is_(True))
+        )
+        or 0
+    )
+    today = end.date()
+    soon = []
+    for company, category, deadlines in db.execute(
+        select(
+            RecruitmentMessage.company, RecruitmentMessage.category, RecruitmentMessage.deadlines
+        ).where(
+            RecruitmentMessage.user_id == user_id,
+            RecruitmentMessage.suspicious.is_(False),
+            RecruitmentMessage.deadlines != [],
+        )
+    ).all():
+        for d in deadlines:
+            if today.isoformat() <= d["date"] <= (today + timedelta(days=7)).isoformat():
+                soon.append(
+                    {
+                        "date": d["date"],
+                        "company": clean(company) or "Unknown company",
+                        "category": category,
+                    }
+                )
+    soon.sort(key=lambda i: (i["date"], i["company"]))
+    return {
+        "by_category": {c: n for c, n in rows},
+        "suspicious": suspicious,
+        "deadlines": soon[:LIST_ITEMS],
+    }
+
+
+def urgent_mail(db: Session, user_id: uuid.UUID, since: datetime) -> list[dict[str, Any]]:
+    rows = db.execute(
+        select(
+            RecruitmentMessage.company, RecruitmentMessage.category, RecruitmentMessage.deadlines
+        )
+        .where(
+            RecruitmentMessage.user_id == user_id,
+            RecruitmentMessage.created_at > since,
+            RecruitmentMessage.category.in_(URGENT_MAIL),
+            RecruitmentMessage.suspicious.is_(False),
+        )
+        .order_by(RecruitmentMessage.received_at.desc())
+    ).all()
+    return [
+        {
+            "company": clean(r.company) or "Unknown company",
+            "category": r.category,
+            "deadline": _earliest(r.deadlines),
+        }
+        for r in rows
+    ]
+
+
 def build_daily(db: Session, user_id: uuid.UUID, start: datetime, end: datetime) -> dict[str, Any]:
     return {
         "jobs": _jobs(db, user_id, start, end),
         "applications": _applications(db, user_id, start, end),
         "clarifications": pending_clarifications(db, user_id),
+        "recruitment": _recruitment(db, user_id, start, end),
         "ai": _ai(db, user_id, start, end),
         "automation": _automation(db, user_id, start, end),
     }
+
+
+MAIL_LABEL = {
+    "application_received": "application confirmed",
+    "assessment": "assessment",
+    "interview": "interview",
+    "offer": "offer",
+    "rejection": "not moving forward",
+    "action_required": "action required",
+}
 
 
 def _plural(n: int, word: str) -> str:
@@ -242,6 +333,21 @@ def render_daily(content: dict[str, Any], app_url: str) -> str:
         lines.append(f"- Paid API requests: {ai['paid_api_requests']}")
         if ai["reported_cost_usd"] is not None:
             lines.append(f"- Cost reported by providers: ${ai['reported_cost_usd']:.4f}")
+    rec = content.get("recruitment")
+    if rec is not None:
+        lines += ["", "RECRUITMENT EMAIL"]
+        if rec["by_category"]:
+            for category, n in sorted(rec["by_category"].items()):
+                lines.append(f"- {MAIL_LABEL.get(category, category)}: {n}")
+        else:
+            lines.append("- No new recruitment mail")
+        for d in rec["deadlines"]:
+            lines.append(
+                f"    due {d['date']}  {MAIL_LABEL.get(d['category'], d['category'])}"
+                f" — {d['company']}"
+            )
+        if rec["suspicious"]:
+            lines.append(f"- {_plural(rec['suspicious'], 'message')} flagged as a possible scam")
     lines += ["", "AUTOMATION"]
     state = "paused" if auto["paused"] else ("on" if auto["enabled"] else "off")
     lines.append(f"- Background automation is {state}")
@@ -253,16 +359,36 @@ def render_daily(content: dict[str, Any], app_url: str) -> str:
 
 
 def urgent_subject(content: dict[str, Any]) -> str:
-    verb = "needs" if content["pending"] == 1 else "need"
-    return f"JobApplier: {_plural(content['pending'], 'application question')} {verb} your answer"
+    mail = content.get("messages") or []
+    if content["pending"]:
+        verb = "needs" if content["pending"] == 1 else "need"
+        subject = f"{_plural(content['pending'], 'application question')} {verb} your answer"
+        if mail:
+            subject += f", {_plural(len(mail), 'recruitment update')}"
+    else:
+        verb = "needs" if len(mail) == 1 else "need"
+        subject = f"{_plural(len(mail), 'recruitment update')} {verb} attention"
+    return f"JobApplier: {subject}"
 
 
 def render_urgent(content: dict[str, Any], app_url: str) -> str:
-    lines = ["Applications are waiting on answers only you can give.", ""]
-    for item in content["items"]:
-        lines.append(f"- {item['title']} — {item['company']}")
-    if content["pending"] > len(content["items"]):
-        lines.append(f"- and {content['pending'] - len(content['items'])} more")
-    lines += ["", f"Answer them: {app_url.rstrip('/')}/clarifications", ""]
+    base = app_url.rstrip("/")
+    lines: list[str] = []
+    if content["pending"]:
+        lines += ["Applications are waiting on answers only you can give.", ""]
+        for item in content["items"]:
+            lines.append(f"- {item['title']} — {item['company']}")
+        if content["pending"] > len(content["items"]):
+            lines.append(f"- and {content['pending'] - len(content['items'])} more")
+        lines += ["", f"Answer them: {base}/clarifications", ""]
+    mail = content.get("messages") or []
+    if mail:
+        lines += ["New recruitment mail that needs attention:", ""]
+        for m in mail[:LIST_ITEMS]:
+            due = f" (due {m['deadline']})" if m["deadline"] else ""
+            lines.append(f"- {MAIL_LABEL.get(m['category'], m['category'])}: {m['company']}{due}")
+        if len(mail) > LIST_ITEMS:
+            lines.append(f"- and {len(mail) - LIST_ITEMS} more")
+        lines += ["", f"Open the Recruitment Inbox: {base}/inbox", ""]
     lines.append("Turn these alerts off on the Reports page.")
     return "\n".join(lines)

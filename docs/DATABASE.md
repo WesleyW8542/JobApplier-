@@ -50,6 +50,15 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `worker_heartbeats` (shared) | 14 ✅ | worker_id, started_at, seen_at; no user data |
 | `notification_settings` | 15 ✅ | user_id (unique), daily_report, report_hour, timezone (IANA), email_delivery, urgent_alerts, next_report_at, last_alert_check_at |
 | `reports` | 15 ✅ | user_id, kind (daily/urgent), report_key (unique), period_start/end, subject, body_text (plain text), content JSONB (allow-listed counts, titles, companies), delivery (outbox/sent/failed), sent_at, delivery_error, read_at |
-| `recruitment_messages` | 16 | user_id, email_connection_id, provider_message_id (unique per connection), category, company, application_id NULL, deadlines JSONB, actions, reviewed, web_link |
+| `recruitment_messages` | 16 ✅ | user_id, connection_id (cascade with the mailbox), provider_message_id (unique per connection), sender, sender_domain, subject (cleaned), snippet (≤300 chars), received_at, category, confidence, company, application_id NULL (set null), deadlines JSONB, suspicious, flags JSONB, web_link (provider host only), status_applied, reviewed; no message bodies |
 
 \* Sensitive answers are stored only when the user explicitly confirms them; they are never inferred.
+
+### Columns added in Milestones 16–17
+- `email_connections`: tracking_enabled (default false), last_synced_at, last_sync_error.
+- `applications`:
+  - recruitment_status (applied/assessment/interview/offer/rejected) and recruitment_updated_at;
+  - submitted_at, submitted_by (user/automation), submission_target (practice) and
+    confirmation_ref.
+- `automation_settings`: operating_mode (dry_run/review/autonomous), submissions_daily_limit,
+  mode_changed_at.

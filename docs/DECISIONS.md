@@ -149,6 +149,42 @@ let the app mail arbitrary people. Urgent alerts for new questions are limited t
 hour. The automation pause doesn't hold reports, since they only read; the global switch
 does.
 
+### D30 — Recruitment mail: opt-in, keyword-scoped, rules not AI, bodies never stored (M16)
+Tracking is off until the user turns it on for a mailbox. Gmail is queried with
+recruitment keywords, so other mail is never downloaded; Graph has no equivalent filter,
+so its results are filtered locally before anything is kept. Messages are classified by
+deterministic rules, not AI. The text is untrusted (phishing, prompt injection), rules
+are free and predictable, and a wrong label is easy to correct in the inbox. Precedence
+handles the common overlap: a rejection usually thanks you for applying. Bodies are read
+in memory and dropped. Only the sender, cleaned subject, a 300-character snippet,
+category, deadlines and the provider's own link are kept. A message updates an
+application's outcome only when it clearly names exactly one of the user's applications,
+isn't flagged as a possible scam, and is newer than the last update. Anything ambiguous is
+left for the user to link. Verification-code mail is skipped, because it belongs to the
+portal flow (D26).
+
+### D31 — Submission modes are two-key and practice-only (M17)
+Review and Autonomous modes exist, but the only submission target is the local practice
+portal. No adapter sends anything to an employer, because none was authorized and building
+one means handling real ATS terms, accounts and anti-bot rules. Changing mode needs a
+password check within five minutes. Autonomous needs two keys: the server owner raises
+`MAX_OPERATING_MODE` (default `review`) and the user explicitly acknowledges it.
+Submissions are idempotent by request id and by status, so an application is never
+submitted twice. They're capped per day, refuse anything with missing fields or pending
+questions, and are recorded in the append-only event history. The emergency pause is
+re-checked between preview and submit.
+
+### D32 — Production hardening for a local-first app (M17)
+- **Rate limits:** per-IP limits on login and registration live in process memory. That's
+  right for one local process, and the deployment docs say what a hosted setup needs.
+  `X-Forwarded-For` is trusted only from the loopback proxy, using its last hop.
+- **Headers:** standard security headers, and `no-store` on every API response.
+- **Account deletion:** needs the password and the email typed again. It relies on the
+  existing cascade from `users`, revokes Gmail grants first and deletes files afterwards.
+  The wrapped vault key goes with the account, so stray ciphertext becomes unreadable.
+- **Route sweep:** a test walks the OpenAPI schema and asserts that every non-public route
+  rejects unauthenticated requests, so a new route can't silently ship without `AuthDep`.
+
 ### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
 On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
 DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.

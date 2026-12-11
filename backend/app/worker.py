@@ -22,7 +22,9 @@ from app.core.logging import configure_logging
 from app.services.ai.router import AIRouter
 from app.services.automation import queue, service
 from app.services.automation.tasks import HANDLERS, TaskError, WorkerContext
+from app.services.credentials.vault import CredentialVault
 from app.services.documents.storage import LocalFileStorage
+from app.services.recruitment import service as recruitment
 from app.services.reports import service as reports
 
 logger = logging.getLogger("app.worker")
@@ -77,6 +79,7 @@ def build_context(settings: Settings) -> WorkerContext:
         settings=settings,
         ai_router=AIRouter(settings, SecretBox(load_key(settings))),
         storage=LocalFileStorage(settings.storage_dir),
+        vault=CredentialVault(settings),
     )
 
 
@@ -111,6 +114,7 @@ def main() -> None:
             if time.monotonic() - last_tick >= TICK_SECONDS and not settings.automation_paused:
                 service.tick(db)
                 reports.tick(db)
+                recruitment.tick(db)
                 last_tick = time.monotonic()
         if run_one(ctx, make_session):
             continue

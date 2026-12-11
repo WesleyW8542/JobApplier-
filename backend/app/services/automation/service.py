@@ -44,6 +44,32 @@ def update_settings(
     return prefs
 
 
+MODE_RANK = {"dry_run": 0, "review": 1, "autonomous": 2}
+
+
+class ModeNotAllowed(Exception):
+    """Safe to show."""
+
+
+def effective_mode(prefs: AutomationSettings, ceiling: str) -> str:
+    """The user's mode, never above what the server allows."""
+    return min(prefs.operating_mode, ceiling, key=MODE_RANK.__getitem__)
+
+
+def set_mode(
+    db: Session, user_id: uuid.UUID, mode: str, ceiling: str, *, acknowledged: bool
+) -> AutomationSettings:
+    if MODE_RANK[mode] > MODE_RANK[ceiling]:
+        raise ModeNotAllowed(f"This server allows modes up to {ceiling.replace('_', ' ')}.")
+    if mode == "autonomous" and not acknowledged:
+        raise ModeNotAllowed("Confirm that eligible drafts may be submitted without asking.")
+    prefs = get_settings(db, user_id)
+    if prefs.operating_mode != mode:
+        prefs.operating_mode, prefs.mode_changed_at = mode, queue.now()
+    db.commit()
+    return prefs
+
+
 def set_paused(db: Session, user_id: uuid.UUID, paused: bool) -> AutomationSettings:
     """Emergency pause: queued work stays put but isn't claimed; running tasks stop at
     their next step."""

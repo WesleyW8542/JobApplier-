@@ -57,7 +57,7 @@ flowchart LR
 | `backend/app/services` | Python | Domain logic: profile, documents, knowledge, discovery, matching, applications, AI, email, accounts. |
 | `backend/app/security` | `cryptography`, argon2 | Encryption, secrets, redaction, audit log (Milestones 2 and 10). |
 | File storage | Local disk (`storage/`, gitignored) | Uploaded documents under server-generated keys; `FileStorage` interface for S3 later. |
-| `backend/app/worker.py` + `services/automation`, `services/reports` | Postgres queue (D3) | Scheduled discovery, matching, AI scoring, draft previews, daily reports and alerts. |
+| `backend/app/worker.py` + `services/automation`, `services/reports`, `services/recruitment` | Postgres queue (D3) | Scheduled discovery, matching, AI scoring, draft previews and practice submissions, mailbox sync, daily reports and alerts. |
 | PostgreSQL | 17 + pgvector | System of record. Every private row carries `user_id`. |
 | Redis | 7 | Unused: the task queue is in Postgres (D3). Kept for possible rate-limit counters (M17). |
 

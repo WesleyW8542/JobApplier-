@@ -1,7 +1,8 @@
 # Progress
 
-**Current milestone:** 15, Daily reports and alerts: complete. The 13–15 batch is awaiting owner review.
-**Next:** 16, Recruitment email monitoring.
+**Current milestone:** 17, Production readiness: complete. All 17 roadmap milestones are
+implemented; the 16–17 batch is awaiting owner review.
+**Next:** see "Beyond the roadmap" in HANDOFF.md.
 
 ## Done
 ### Milestone 1: Foundation (commit `af0b799`)
@@ -133,8 +134,26 @@ docs, Docker Compose.
   address with TLS required and retries on failure
 - Reports & Activity page: delivery settings, history and report viewer
 
+### Milestone 16: Recruitment email monitoring
+- Opt-in tracking per mailbox. Reads go through the official Gmail/Graph APIs with the
+  read-only token: keyword-scoped on Gmail, filtered locally on Graph, at most 50 messages
+  per sync.
+- Rule-based categories, deadline extraction, scam flags and conservative application
+  matching (D30). Bodies are never stored.
+- `recruitment_messages` table, application `recruitment_status`, hourly `email_sync`
+  worker task.
+- Recruitment Inbox page with corrections and deadlines; recruitment sections in daily
+  reports and urgent alerts.
+
+### Milestone 17: Production readiness
+- Per-user Dry run / Review / Autonomous modes with a server ceiling and password checks.
+  Submission goes to the practice portal only, idempotent and capped per day (D31).
+- Per-IP rate limits, security headers, account deletion, and a route-level authentication
+  sweep (D32).
+- Deployment guide, security review with known gaps, final README.
+
 ## Test status
-Backend: 294 passing (M13: 11 transfer tests + 1 isolation test; M14: 14 automation tests + 1 isolation test; M15: 12 report tests + 1 isolation test) against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
+Backend: 325 passing (M13: 11 + 1 isolation; M14: 14 + 1; M15: 12 + 1; M16: 19 + 1; M17: 12) against `jobapplier_test` using the real Alembic migrations. Ruff is clean.
 The Windows Credential Manager probe used a temporary synthetic entry. Gmail and Outlook OAuth
 were tested against mocks. Chromium verified synthetic registration, email verification, login,
 challenge pauses, encrypted session reuse, and isolation. A browser walkthrough through
@@ -153,15 +172,20 @@ match refresh, sorting, filters and state against 4,157 real postings (M7; AI sc
 with a fake provider only at that milestone).
 
 ## Known issues / limitations
+- Recruitment classification is rule-based and English-only. Unusual wording is missed or
+  mislabelled, so labels can be corrected in the inbox. Graph reads up to 50 recent
+  messages per sync before filtering.
+- Uploaded files aren't encrypted at rest. There's no password reset for JobApplier
+  accounts (see SECURITY.md, Known gaps).
 - Browser filling and portal sign-in use local practice forms. Live ATS adapters are pending.
 - Gmail and Outlook require separate OAuth app registrations before a live mailbox check.
 - The latest preview screenshot can contain profile details and the résumé filename.
   It is kept in the application row, with the same at-rest protection as the profile.
 - No password reset or email verification for our own accounts yet. SMTP sending exists since M15,
   but the account flows aren't built.
-- Lockout is per account (a known email can be locked out temporarily); per-IP limits come in M17.
-- Header "Dry run" badge is static: Review and Autonomous modes aren't implemented, and
-  automation never submits.
+- Lockout is per account, plus in-memory per-IP limits (single process).
+- Review and Autonomous modes submit only to the local practice portal. No employer ATS
+  adapter exists, and adding one needs the owner's explicit authorization (D31).
 - The worker must be started by hand (`python -m app.worker`); there is no Windows service or
   tray launcher yet. Reports and automation only run while it is running.
 - Email reports need your own SMTP settings; Gmail/Outlook OAuth is read-only and isn't used

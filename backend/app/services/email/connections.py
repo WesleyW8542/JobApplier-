@@ -212,6 +212,29 @@ def check(
     return row
 
 
+def access_token(
+    db: Session, vault: CredentialVault, client: httpx.Client, row: EmailConnection
+) -> str:
+    """A current access token for background reads, refreshed (and re-stored) when needed.
+    Raises ``oauth.ReconnectRequired`` and marks the row when consent is gone."""
+    config = oauth.configuration(vault.settings, row.provider)
+    tokens = _open_tokens(db, vault, row)
+    if row.expires_at <= utcnow() + timedelta(seconds=60) or row.status == "reconnect":
+        if not tokens.refresh_token:
+            row.status = "reconnect"
+            db.commit()
+            raise oauth.ReconnectRequired("This connection has no refresh token. Reconnect it.")
+        try:
+            tokens = oauth.refresh(client, config, tokens.refresh_token)
+        except oauth.ReconnectRequired:
+            row.status = "reconnect"
+            db.commit()
+            raise
+        _store_tokens(db, vault, row, tokens)
+        db.commit()
+    return tokens.access_token
+
+
 def disconnect(
     db: Session,
     vault: CredentialVault,

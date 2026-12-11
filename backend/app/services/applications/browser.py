@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from playwright.sync_api import Error, FilePayload, Locator, Page, Route, sync_playwright
 
-from app.services.applications.preview import PREVIEW_HTML
+from app.services.applications.preview import PREVIEW_HTML, practice_submission
 
 _PREVIEW_URL = "https://application-preview.invalid/"
 _FIELD_ALIASES = {
@@ -101,6 +101,34 @@ def _advance(page: Page, fields: dict[str, str], resume: FilePayload | None) -> 
 def run_preview(
     fields: dict[str, str], resume: FilePayload | None, *, html: str = PREVIEW_HTML
 ) -> PreviewResult:
+    return _run(html, lambda page: _advance(page, fields, resume))
+
+
+def run_submission(
+    fields: dict[str, str],
+    resume: FilePayload | None,
+    *,
+    confirmation: str,
+    html: str = PREVIEW_HTML,
+) -> PreviewResult:
+    """Fill the practice form, then press its submit button and wait for the portal's
+    acknowledgement. Refuses to submit when anything required is missing."""
+
+    def submit(page: Page) -> PreviewResult:
+        filled = _advance(page, fields, resume)
+        if filled.missing_fields:
+            raise PreviewError("Required fields are missing, so nothing was submitted.")
+        page.locator('[data-step="review"] button[type=submit][data-practice-submit]').click()
+        shown = page.locator("[data-confirmation]")
+        shown.wait_for(state="visible", timeout=2_000)
+        if shown.inner_text().strip() != confirmation:
+            raise PreviewError("The practice portal did not confirm the submission.")
+        return PreviewResult(page.screenshot(full_page=True), [], filled.resume_attached)
+
+    return _run(practice_submission(html, confirmation), submit)
+
+
+def _run(html: str, action) -> PreviewResult:
     def route_request(route: Route) -> None:
         request = route.request
         if (
@@ -131,7 +159,7 @@ def run_preview(
                 page = context.new_page()
                 page.set_default_timeout(2_000)
                 page.goto(_PREVIEW_URL)
-                return _advance(page, fields, resume)
+                return action(page)
             finally:
                 browser.close()
     except Error as exc:

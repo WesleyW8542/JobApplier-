@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -14,11 +14,22 @@ class AutomationSettingsIn(BaseModel):
     ai_daily_limit: int = Field(default=10, ge=0, le=100)
     prepare_drafts: bool = False
     drafts_daily_limit: int = Field(default=5, ge=0, le=25)
+    submissions_daily_limit: int = Field(default=3, ge=0, le=10)
+
+
+class ModeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["dry_run", "review", "autonomous"]
+    # Autonomous submits without asking each time, so it needs an explicit acknowledgement.
+    acknowledge_autonomous: bool = False
 
 
 class AutomationSettingsOut(AutomationSettingsIn):
     model_config = ConfigDict(from_attributes=True)
 
+    operating_mode: str
+    mode_changed_at: datetime | None
     paused: bool
     paused_at: datetime | None
     next_discovery_at: datetime | None
@@ -45,7 +56,9 @@ class AutomationStatus(BaseModel):
     worker_online: bool
     worker_last_seen: datetime | None
     globally_paused: bool
-    operating_mode: str
+    operating_mode: str  # effective: the user's choice, capped by the server
+    max_operating_mode: str
+    submissions_today: int
     task_counts: dict[str, int]
 
 

@@ -451,3 +451,33 @@ def test_reports_and_report_settings_are_owner_scoped(app):
     assert bob.get("/api/reports/settings").json()["unread"] == 0
     alice.put("/api/reports/settings", json={"daily_report": True, "timezone": "Asia/Tokyo"})
     assert bob.get("/api/reports/settings").json()["settings"]["timezone"] == "UTC"
+
+
+def test_recruitment_messages_and_mailboxes_are_owner_scoped(app):
+    from tests.test_recruitment import connect, install_mailbox, setup_user
+
+    mailbox = install_mailbox(app)
+
+    alice, bob = make_client(app), make_client(app)
+    a = setup_user(alice, app, "alice@example.com")
+    b = setup_user(bob, app, "bob@example.com")
+    connect(app, a["user_id"])
+    assert alice.post("/api/recruitment/sync").json()["stored"] == 3
+
+    # Bob has no tracked mailbox: his sync reads nothing, and he sees none of Alice's mail.
+    calls = len(mailbox.requests)
+    assert bob.post("/api/recruitment/sync").json()["fetched"] == 0
+    assert len(mailbox.requests) == calls
+    assert bob.get("/api/recruitment/messages").json() == []
+    assert bob.get("/api/recruitment/deadlines").json() == []
+    assert bob.get("/api/recruitment/status").json() == {"mailboxes": [], "unreviewed": 0}
+
+    message = alice.get("/api/recruitment/messages").json()[0]
+    assert bob.patch(f"/api/recruitment/messages/{message['id']}",
+                     json={"reviewed": True}).status_code == 404
+    # Alice can't link her mail to Bob's application.
+    assert alice.patch(f"/api/recruitment/messages/{message['id']}",
+                       json={"application_id": b["application"]["id"]}).status_code == 404
+    assert bob.delete("/api/recruitment/messages").json() == {"deleted": 0}
+    assert len(alice.get("/api/recruitment/messages").json()) == 3
+    assert bob.get("/api/applications").json()[0]["recruitment_status"] is None

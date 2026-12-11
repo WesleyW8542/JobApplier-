@@ -19,6 +19,15 @@ class Application(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     screenshot: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     missing_fields: Mapped[list[str]] = mapped_column(JSONB, default=list)
     resume_attached: Mapped[bool] = mapped_column(default=False)
+    # Hiring outcome learned from recruitment mail (M16), separate from the draft status:
+    # applied | assessment | interview | offer | rejected
+    recruitment_status: Mapped[str | None] = mapped_column(String(20))
+    recruitment_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Submission (M17). Only the local practice portal is a supported target.
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_by: Mapped[str | None] = mapped_column(String(12))  # user | automation
+    submission_target: Mapped[str | None] = mapped_column(String(12))  # practice
+    confirmation_ref: Mapped[str | None] = mapped_column(String(64))
 
 
 class ApplicationEvent(UUIDPrimaryKey, UserOwned, Base):

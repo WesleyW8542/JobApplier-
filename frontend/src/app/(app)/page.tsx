@@ -57,11 +57,12 @@ export default function OverviewPage() {
           <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">
             <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800">
               <ShieldCheck className="size-4" aria-hidden />
-              Dry run mode
+              Submission safety
             </div>
             <p className="mt-1.5 text-sm text-emerald-700">
-              Nothing is submitted. The agent can discover and prepare applications, but submission needs Review or
-              Autonomous mode, which you switch on yourself.
+              Dry run (the default) never submits. Review submits only when you press Submit on a reviewed preview.
+              Autonomous needs the server owner’s permission and your password. In this build, submissions only
+              reach the local practice portal, never an employer.
             </p>
           </section>
         </div>

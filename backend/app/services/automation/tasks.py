@@ -3,7 +3,8 @@
 Rules every handler follows:
 * Work only for the task's own user, and re-check the user's pause flag between steps
   (report tasks only read and summarise, so they don't need automation turned on).
-* Never submit anything: drafts stop at the local preview (D22), like the manual flow.
+* Submit only in Autonomous mode, only to the practice portal, within the daily limit (D31);
+  otherwise drafts stop at the local preview (D22), like the manual flow.
 * Raise ``TaskError`` with a message safe to show; ``retry`` says whether a retry can help.
 * Results hold counts and ids only, never profile text, credentials or AI output.
 """
@@ -27,9 +28,12 @@ from app.models.matching import JobMatch
 from app.services.ai.router import AIRouter, AIUnavailableError, NoProviderConfiguredError
 from app.services.applications import service as applications
 from app.services.automation import queue
+from app.services.automation import service as automation_service
+from app.services.credentials.vault import CredentialVault
 from app.services.discovery import service as discovery
 from app.services.documents.storage import FileStorage
 from app.services.matching import service as matching
+from app.services.recruitment import service as recruitment
 from app.services.reports import mailer
 from app.services.reports import service as reports
 
@@ -46,6 +50,8 @@ class WorkerContext:
     ai_router: AIRouter
     storage: FileStorage
     discovery_transport: httpx.AsyncBaseTransport | None = None
+    vault: CredentialVault | None = None
+    email_transport: httpx.BaseTransport | None = None
 
 
 Handler = Callable[[WorkerContext, Session, TaskRun], dict[str, Any]]
@@ -178,7 +184,25 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
     # A stable request id per task: a retried task doesn't add a second preview event.
     request_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}")
     detail = applications.dry_run(db, task.user_id, detail.id, request_id, ctx.storage)
-    return {"job_id": str(job.id), "application_id": str(detail.id), "status": detail.status}
+    submitted = False
+    prefs = _check_active(db, task.user_id)  # a pause pressed during the preview stops here
+    mode = automation_service.effective_mode(prefs, ctx.settings.max_operating_mode.value)
+    if (
+        mode == "autonomous"
+        and detail.status == "preview_ready"
+        and applications.submissions_today(db, task.user_id) < prefs.submissions_daily_limit
+    ):
+        submit_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}:submit")
+        detail = applications.submit(
+            db, task.user_id, detail.id, submit_id, ctx.storage, by="automation"
+        )
+        submitted = detail.status == "submitted"
+    return {
+        "job_id": str(job.id),
+        "application_id": str(detail.id),
+        "status": detail.status,
+        "submitted": submitted,
+    }
 
 
 def _when(task: TaskRun, field: str) -> datetime:
@@ -217,6 +241,20 @@ def urgent_alert(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, An
     return {"report_id": str(report.id), "delivery": report.delivery}
 
 
+def email_sync(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    """Read recent recruitment mail from tracked mailboxes. Needs no automation switch,
+    but the per-user pause holds it like any other background work."""
+    if ctx.vault is None:
+        raise TaskError("The credential vault isn't available to the worker.", retry=False)
+    with httpx.Client(
+        transport=ctx.email_transport, timeout=15.0, follow_redirects=False
+    ) as client:
+        result = recruitment.sync_user(db, ctx.vault, client, task.user_id)
+    if result.errors and not result.fetched:
+        raise TaskError("; ".join(result.errors)[:300], retry=True)
+    return result.as_dict()
+
+
 HANDLERS: dict[str, Handler] = {
     "discover": discover,
     "match": match,
@@ -224,4 +262,5 @@ HANDLERS: dict[str, Handler] = {
     "prepare_draft": prepare_draft,
     "daily_report": daily_report,
     "urgent_alert": urgent_alert,
+    "email_sync": email_sync,
 }

@@ -15,6 +15,7 @@ from app.api.routes import (
     matches,
     portal,
     profile,
+    recruitment,
     reports,
     system,
 )
@@ -36,3 +37,4 @@ api_router.include_router(email.router, tags=["email"])
 api_router.include_router(portal.router, tags=["portal"])
 api_router.include_router(automation.router, tags=["automation"])
 api_router.include_router(reports.router, tags=["reports"])
+api_router.include_router(recruitment.router, tags=["recruitment"])

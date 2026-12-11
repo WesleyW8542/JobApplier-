@@ -3,9 +3,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from app.api.deps import AuthDep, DbDep
+from app.api.deps import AuthDep, DbDep, RecentAuthDep, SettingsDep
 from app.services.applications import service
-from app.services.applications.schemas import ApplicationDetail, ApplicationOut, DryRunIn
+from app.services.applications.schemas import (
+    ApplicationDetail,
+    ApplicationOut,
+    DryRunIn,
+    SubmitIn,
+)
+from app.services.automation import service as automation
 
 router = APIRouter(prefix="/applications")
 
@@ -46,6 +52,31 @@ def dry_run_application(
         )
     except service.ApplicationNotFound as exc:
         raise HTTPException(404, "Application not found.") from exc
+
+
+@router.post("/{application_id}/submit")
+def submit_application(
+    application_id: uuid.UUID,
+    body: SubmitIn,
+    request: Request,
+    ctx: RecentAuthDep,
+    db: DbDep,
+    settings: SettingsDep,
+) -> ApplicationDetail:
+    """Review mode: submit one reviewed preview to the practice portal."""
+    prefs = automation.get_settings(db, ctx.user.id)
+    if automation.effective_mode(prefs, settings.max_operating_mode.value) == "dry_run":
+        raise HTTPException(409, "You're in Dry run mode. Switch to Review mode on Automation.")
+    if service.submissions_today(db, ctx.user.id) >= prefs.submissions_daily_limit:
+        raise HTTPException(409, "You've reached today's submission limit.")
+    try:
+        return service.submit(
+            db, ctx.user.id, application_id, body.request_id, request.app.state.storage, by="user"
+        )
+    except service.ApplicationNotFound as exc:
+        raise HTTPException(404, "Application not found.") from exc
+    except service.NotReadyToSubmit as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.get("/{application_id}/screenshot")

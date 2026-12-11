@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## 1.0.0 — Milestone 17: Production readiness
+
+- Review and Autonomous modes: submit reviewed applications yourself, or let automation
+  submit clean, eligible drafts within a daily limit. Submissions only reach the local
+  practice portal; nothing is sent to an employer.
+- The header shows your current mode. Changing it asks for your password; Autonomous also
+  needs the server owner's permission (`MAX_OPERATING_MODE`).
+- Delete your account and all of its data from the Profile page.
+- Per-network limits on sign-in and registration, standard security headers, and a test
+  that every private API route requires sign-in.
+- Deployment guide (docs/DEPLOYMENT.md) and a security review with known gaps.
+
+## 0.16.0 — Milestone 16: Recruitment email monitoring
+
+- Recruitment Inbox: confirmations, assessments, interviews, offers and rejections from
+  the mailboxes you choose to track, with time-sensitive mail first.
+- Deadlines extracted from messages, and possible scams flagged (payment requests, requests
+  for sensitive data, chat-app interviews).
+- Messages linked to your applications update their hiring status; you can correct any
+  label or link.
+- Hourly checks by the worker, a recruitment section in daily reports, and urgent alerts
+  for interviews, assessments and offers.
+
 ## 0.15.0 — Milestone 15: Daily reports and alerts
 
 - A daily report at your chosen hour and time zone: new jobs and recommended matches,

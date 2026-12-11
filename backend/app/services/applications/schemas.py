@@ -11,7 +11,16 @@ ApplicationStatus = Literal[
     "needs_review",
     "preview_ready",
     "preview_failed",
+    "submitted",
+    "submit_failed",
 ]
+
+
+class SubmitIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: uuid.UUID
+    confirm: Literal[True]  # the user pressed "Submit" on a reviewed preview
 
 
 class DryRunIn(BaseModel):
@@ -37,6 +46,11 @@ class ApplicationOut(BaseModel):
     missing_fields: list[str]
     resume_attached: bool
     updated_at: datetime
+    recruitment_status: str | None = None
+    submitted_at: datetime | None = None
+    submitted_by: str | None = None
+    submission_target: str | None = None
+    confirmation_ref: str | None = None
 
 
 class ApplicationDetail(ApplicationOut):

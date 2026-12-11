@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 15._
+_Last updated: 2026-12-11, end of Milestone 17._
 
 ## State
-Milestones 1–12 are committed. The owner reviews and commits Milestones 13–15 manually.
-Wait for the owner's go-ahead before starting Milestone 16.
+Milestones 1–15 are committed. The owner reviews and commits Milestones 16–17 manually.
+All roadmap milestones are implemented; anything further needs the owner's direction.
 
 ## Environment notes (Windows 11 dev box)
 - Docker Desktop running; `docker compose up -d` gives Postgres 17 + pgvector and Redis.
@@ -122,8 +122,32 @@ user id in the join condition. The frontend calls `POST /api/matches/refresh` be
 - Anything added to a report must come through `content.py` and be safe to email (D29).
 - Apply migrations through `e34c190c9da8` after pulling the batch.
 
-## Next recommended tasks (Milestone 16: Recruitment email monitoring)
+## Recruitment mail (M16) in brief
+- `services/recruitment/`:
+  - `mail.py`: Gmail and Graph reads on fixed hosts, plain-text bodies, caps;
+  - `classify.py`: rules, deadlines, scam flags, matching; add patterns here, with a test;
+  - `service.py`: sync, store, link, outcome updates, inbox, deadlines, `tick`.
+- `connections.access_token()` refreshes tokens for background reads. The worker needs
+  `WorkerContext.vault` (built in `app/worker.py`).
+- Tests use a fake mail server (`tests/test_recruitment.py::FakeMail`) and
+  `install_mailbox(app)`.
 
-1. Read recruitment mail through the existing read-only OAuth connections, as untrusted input.
-2. Classify messages, link them to applications, extract deadlines, and build the Recruitment Inbox.
-3. Extend the daily report through `reports/content.py` with recruitment updates.
+## Modes, submission and hardening (M17) in brief
+- **Modes:** `automation_settings.operating_mode`, capped by `MAX_OPERATING_MODE` through
+  `automation.service.effective_mode`. `PUT /api/automation/mode` uses `RecentAuthDep`.
+- **Submission:** `applications.service.submit()` uses `browser.run_submission` and
+  `preview.practice_submission` to drive the practice form only. Review submits through
+  `POST /api/applications/{id}/submit`; Autonomous submits inside the `prepare_draft` task.
+- **Hardening:** `core/ratelimit.py` holds the per-IP limits; security headers live in
+  `main.py`; account deletion is `services/auth/account_deletion.py`.
+- **Route sweep:** `tests/test_production.py` walks the OpenAPI schema. Add genuinely
+  public routes to `PUBLIC` there.
+- **Migrations:** apply through `15dc23ae7023` after pulling.
+
+## Beyond the roadmap (needs the owner's decision)
+1. **Employer submission:** a real ATS adapter (Greenhouse/Lever/Ashby). Needs the owner's
+   explicit authorization, each portal's terms, and per-portal tests (D31).
+2. **Account recovery:** password reset and email verification for JobApplier accounts,
+   now that SMTP exists.
+3. **File encryption:** encrypt uploaded files at rest with per-user vault keys.
+4. **Hosted pieces:** a shared rate-limit store and a KMS, if a hosted deployment is wanted.

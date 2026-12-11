@@ -22,8 +22,8 @@ dry-run automation exists and **before** autonomous submission is enabled (M17).
 | 13 | Credential export/import ✅ | Encrypted backup, password-manager CSV, Bitwarden/1Password import, re-auth gates | `feat: add secure credential export and import` |
 | 14 | Background automation ✅ | Durable queue (D3), schedules, retries, crash recovery, emergency pause | `feat: implement scheduled job processing` |
 | 15 | Email reporting ✅ | Daily report, urgent clarification alerts, outcomes and AI usage | `feat: add daily email reporting` |
-| 16 | Recruitment email monitoring | Classification, application matching, status updates, deadlines, Recruitment Inbox, report extension | `feat: implement recruitment email tracking` |
-| 17 | Production readiness | Security review, isolation and E2E suites, accessibility, deployment docs, README; enable Review and Autonomous modes | `test: verify multi-user data isolation` · `docs: document deployment and architecture` |
+| 16 | Recruitment email monitoring ✅ | Classification, application matching, status updates, deadlines, Recruitment Inbox, report extension | `feat: implement recruitment email tracking` |
+| 17 | Production readiness ✅ | Security review, isolation and E2E suites, accessibility, deployment docs, README; enable Review and Autonomous modes | `test: verify multi-user data isolation` · `docs: document deployment and architecture` |
 
 Dependencies: 12 needs 8 + 10 + 11. 16 needs 11 + 15. Autonomous submission is gated
 behind 17.

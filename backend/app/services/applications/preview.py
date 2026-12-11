@@ -72,3 +72,29 @@ def preview_with_questions(questions: list[tuple[str, str]]) -> str:
     return PREVIEW_HTML.replace(
         '  <fieldset data-step="review"', section + '  <fieldset data-step="review"'
     )
+
+
+_REVIEW_DRY = """    <p>Dry-run preview. Your application stays in JobApplier.</p>
+    <button type="submit" disabled>Submit application</button>"""
+
+
+def practice_submission(html: str, confirmation: str) -> str:
+    """The same form with an enabled submit button that the practice portal acknowledges
+    on the page. Submitting never leaves the browser: CSP blocks form actions and the
+    handler prevents the default navigation."""
+    if _REVIEW_DRY not in html or not confirmation.replace("-", "").isalnum():
+        raise ValueError("Unexpected practice form.")
+    review = f"""    <p>Practice portal: submitting here sends nothing to an employer.</p>
+    <button type="submit" data-practice-submit>Submit application</button>
+    <p id="confirmation" hidden>Application received.
+      Confirmation <span data-confirmation>{escape(confirmation)}</span></p>"""
+    script = """<script>
+  document.querySelector("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!event.target.checkValidity()) return;
+    document.querySelector("[data-practice-submit]").disabled = true;
+    document.getElementById("confirmation").hidden = false;
+  });
+</script>
+</html>"""
+    return html.replace(_REVIEW_DRY, review).replace("</html>", "", 1).rstrip() + "\n" + script

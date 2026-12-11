@@ -1,13 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
-from app.api.deps import AuthDep, DbDep, SettingsDep
+from app.api.deps import AuthDep, DbDep, RecentAuthDep, SettingsDep
+from app.services.applications import service as applications
 from app.services.automation import service
 from app.services.automation.schemas import (
     AutomationSettingsIn,
     AutomationSettingsOut,
     AutomationStatus,
+    ModeIn,
     RunNowOut,
     TaskOut,
 )
@@ -17,14 +19,33 @@ router = APIRouter(prefix="/automation")
 
 @router.get("/status", response_model=AutomationStatus)
 def status(ctx: AuthDep, db: DbDep, settings: SettingsDep) -> AutomationStatus:
+    prefs = service.get_settings(db, ctx.user.id)
     return AutomationStatus(
-        settings=AutomationSettingsOut.model_validate(service.get_settings(db, ctx.user.id)),
+        settings=AutomationSettingsOut.model_validate(prefs),
         worker_online=service.worker_online(db),
         worker_last_seen=service.worker_last_seen(db),
         globally_paused=settings.automation_paused,
-        operating_mode=settings.default_operating_mode.value,
+        operating_mode=service.effective_mode(prefs, settings.max_operating_mode.value),
+        max_operating_mode=settings.max_operating_mode.value,
+        submissions_today=applications.submissions_today(db, ctx.user.id),
         task_counts=service.counts(db, ctx.user.id),
     )
+
+
+# Raising the mode lets the app submit, so it needs a fresh password check; lowering it is
+# also allowed through here, and Pause always works without one.
+@router.put("/mode", response_model=AutomationSettingsOut)
+def set_mode(body: ModeIn, ctx: RecentAuthDep, db: DbDep, settings: SettingsDep):
+    try:
+        return service.set_mode(
+            db,
+            ctx.user.id,
+            body.mode,
+            settings.max_operating_mode.value,
+            acknowledged=body.acknowledge_autonomous,
+        )
+    except service.ModeNotAllowed as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.put("/settings", response_model=AutomationSettingsOut)

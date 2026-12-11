@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Pause, Play } from "lucide-react";
+import { useReauth } from "@/components/reauth-dialog";
 import { api } from "@/lib/api";
 
 type AutomationSettings = {
@@ -11,6 +12,9 @@ type AutomationSettings = {
   ai_daily_limit: number;
   prepare_drafts: boolean;
   drafts_daily_limit: number;
+  submissions_daily_limit: number;
+  operating_mode: Mode;
+  mode_changed_at: string | null;
   paused: boolean;
   paused_at: string | null;
   next_discovery_at: string | null;
@@ -21,9 +25,82 @@ type AutomationStatus = {
   worker_online: boolean;
   worker_last_seen: string | null;
   globally_paused: boolean;
-  operating_mode: string;
+  operating_mode: Mode;
+  max_operating_mode: Mode;
+  submissions_today: number;
   task_counts: Record<string, number>;
 };
+
+type Mode = "dry_run" | "review" | "autonomous";
+const MODES: { value: Mode; label: string; text: string }[] = [
+  { value: "dry_run", label: "Dry run", text: "Prepare and preview applications. Nothing is ever submitted." },
+  { value: "review", label: "Review", text: "You press Submit on each reviewed preview." },
+  { value: "autonomous", label: "Autonomous", text: "Eligible drafts with a clean preview are submitted for you, within the daily limit." },
+];
+const RANK: Record<Mode, number> = { dry_run: 0, review: 1, autonomous: 2 };
+
+function ModeSection({ status, onChanged }: { status: AutomationStatus; onChanged: () => void }) {
+  const { withReauth, dialog } = useReauth();
+  const [choice, setChoice] = useState<Mode>(status.settings.operating_mode);
+  const [ack, setAck] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      await withReauth(() =>
+        api("/automation/mode", { method: "PUT", body: JSON.stringify({ mode: choice, acknowledge_autonomous: ack }) }),
+      );
+      setMessage("Mode saved.");
+      window.dispatchEvent(new Event("jobapplier:mode"));
+      onChanged();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Couldn’t change the mode.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+      <h2 className="font-semibold text-slate-900">Operating mode</h2>
+      <fieldset className="space-y-2">
+        <legend className="sr-only">Operating mode</legend>
+        {MODES.map((m) => {
+          const allowed = RANK[m.value] <= RANK[status.max_operating_mode];
+          return (
+            <label key={m.value} className={`flex gap-2 text-sm ${allowed ? "text-slate-900" : "text-slate-400"}`}>
+              <input type="radio" name="mode" value={m.value} checked={choice === m.value} disabled={!allowed}
+                onChange={() => setChoice(m.value)} />
+              <span><span className="font-medium">{m.label}</span> — {m.text}
+                {!allowed && " (not allowed on this server)"}</span>
+            </label>
+          );
+        })}
+      </fieldset>
+      {choice === "autonomous" && (
+        <label className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+          I understand drafts will be submitted without asking me each time, up to my daily submission limit.
+        </label>
+      )}
+      <p className="text-xs text-slate-600">
+        Submissions go only to the local practice portal in this build. Changing the mode asks for your password.
+        {status.submissions_today > 0 && ` Submitted today: ${status.submissions_today}.`}
+      </p>
+      <div className="flex items-center gap-3">
+        <button type="submit" className={buttonStyle} disabled={busy || (choice === "autonomous" && !ack)}>
+          {busy ? "Saving…" : "Save mode"}
+        </button>
+        {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+      </div>
+      {dialog}
+    </form>
+  );
+}
 
 type TaskRun = {
   id: string;
@@ -46,6 +123,7 @@ const KIND_LABEL: Record<string, string> = {
   prepare_draft: "Prepare draft",
   daily_report: "Daily report",
   urgent_alert: "Urgent alert",
+  email_sync: "Check mailboxes",
 };
 
 const STATE_STYLE: Record<TaskRun["state"], string> = {
@@ -96,6 +174,7 @@ function SettingsForm({ initial, onSaved }: { initial: AutomationSettings; onSav
           ai_daily_limit: form.ai_daily_limit,
           prepare_drafts: form.prepare_drafts,
           drafts_daily_limit: form.drafts_daily_limit,
+          submissions_daily_limit: form.submissions_daily_limit,
         }),
       });
       setMessage("Saved.");
@@ -145,13 +224,21 @@ function SettingsForm({ initial, onSaved }: { initial: AutomationSettings; onSav
           Prepare application drafts for eligible matches
         </label>
         <p className="text-xs text-slate-600">
-          Drafts are filled on the local practice preview only and wait for your review. Nothing is submitted.
+          Drafts are filled on the local practice preview. In Autonomous mode, clean previews are submitted to the
+          practice portal; otherwise they wait for your review.
         </p>
         <label className="block text-sm text-slate-700">
           Drafts per day
           <input
             type="number" min={0} max={25} required className={numberStyle}
             value={form.drafts_daily_limit} onChange={(e) => set("drafts_daily_limit", Number(e.target.value))}
+          />
+        </label>
+        <label className="block text-sm text-slate-700">
+          Submissions per day (Review and Autonomous)
+          <input
+            type="number" min={0} max={10} required className={numberStyle}
+            value={form.submissions_daily_limit} onChange={(e) => set("submissions_daily_limit", Number(e.target.value))}
           />
         </label>
       </fieldset>
@@ -256,8 +343,8 @@ export function AutomationWorkspace() {
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs uppercase tracking-wide text-slate-500">Operating mode</p>
-          <p className="font-semibold text-slate-900">{status.operating_mode === "dry_run" ? "Dry run" : status.operating_mode}</p>
-          <p className="text-xs text-slate-600">Submission stays off in this build.</p>
+          <p className="font-semibold text-slate-900">{MODES.find((m) => m.value === status.operating_mode)?.label}</p>
+          <p className="text-xs text-slate-600">Set below. Only the practice portal receives submissions.</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs uppercase tracking-wide text-slate-500">Next discovery</p>
@@ -282,6 +369,8 @@ export function AutomationWorkspace() {
         </p>
       )}
       {notice && <p role="status" className="text-sm text-slate-700">{notice}</p>}
+
+      <ModeSection key={`mode-${status.settings.operating_mode}`} status={status} onChanged={load} />
 
       <SettingsForm key={JSON.stringify(status.settings)} initial={status.settings} onSaved={load} />
 

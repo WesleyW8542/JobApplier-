@@ -1,12 +1,16 @@
 """Persist application drafts and run a private, local browser preview."""
 
+import functools
+import secrets
 import uuid
+from collections.abc import Callable
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.application import Application, ApplicationEvent
+from app.models.base import utcnow
 from app.models.clarification import Clarification
 from app.models.document import Document
 from app.models.jobs import Job
@@ -20,6 +24,10 @@ from app.services.profile.service import get_profile
 
 class ApplicationNotFound(Exception):
     pass
+
+
+class NotReadyToSubmit(Exception):
+    """Safe to show: why this application can't be submitted yet."""
 
 
 def _owned(user_id: uuid.UUID):
@@ -45,6 +53,11 @@ def _out(application: Application, job: Job) -> ApplicationOut:
         missing_fields=application.missing_fields,
         resume_attached=application.resume_attached,
         updated_at=application.updated_at,
+        recruitment_status=application.recruitment_status,
+        submitted_at=application.submitted_at,
+        submitted_by=application.submitted_by,
+        submission_target=application.submission_target,
+        confirmation_ref=application.confirmation_ref,
     )
 
 
@@ -106,8 +119,14 @@ def prepare(db: Session, user_id: uuid.UUID, job_id: uuid.UUID) -> ApplicationDe
 
 
 def _preview(
-    db: Session, user_id: uuid.UUID, storage: FileStorage, questions: list[Clarification]
+    db: Session,
+    user_id: uuid.UUID,
+    storage: FileStorage,
+    questions: list[Clarification],
+    run: Callable[..., browser.PreviewResult] | None = None,
 ) -> browser.PreviewResult:
+    # Resolved at call time so tests can patch browser.run_preview.
+    run = run or browser.run_preview
     profile = get_profile(db, user_id)
     fields = {
         name: value
@@ -140,14 +159,14 @@ def _preview(
         except FileNotFoundError:
             pass
     if not questions:
-        return browser.run_preview(fields, resume)
+        return run(fields, resume)
     prompts = []
     for question in questions:
         if question.status == "approved" and question.approved_answer is not None:
             field_name = f"answer_{question.id.hex}"
             fields[field_name] = question.approved_answer
             prompts.append((field_name, question.question))
-    return browser.run_preview(fields, resume, html=preview_with_questions(prompts))
+    return run(fields, resume, html=preview_with_questions(prompts))
 
 
 def dry_run(
@@ -211,3 +230,89 @@ def get_screenshot(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -
     if screenshot is None:
         raise ApplicationNotFound
     return screenshot
+
+
+def submit(
+    db: Session,
+    user_id: uuid.UUID,
+    application_id: uuid.UUID,
+    request_id: uuid.UUID,
+    storage: FileStorage,
+    *,
+    by: str,
+) -> ApplicationDetail:
+    """Fill the reviewed form again and submit it to the local practice portal.
+
+    Callers check the user's operating mode first. A replayed request id, or an application
+    that was already submitted, never submits twice. The only target is the practice portal:
+    there is no adapter that sends anything to an employer (D31).
+    """
+    application = lock_application(db, user_id, application_id)
+    replay = db.scalar(
+        select(ApplicationEvent.id).where(
+            ApplicationEvent.user_id == user_id,
+            ApplicationEvent.application_id == application_id,
+            ApplicationEvent.request_id == request_id,
+        )
+    )
+    if replay is not None or application.status == "submitted":
+        db.commit()
+        return get_detail(db, user_id, application_id)
+    if application.status != "preview_ready" or application.missing_fields:
+        db.rollback()
+        raise NotReadyToSubmit("Run the preview and fix missing fields before submitting.")
+    questions = list(
+        db.scalars(
+            select(Clarification)
+            .where(Clarification.user_id == user_id, Clarification.application_id == application_id)
+            .order_by(Clarification.created_at, Clarification.id)
+        )
+    )
+    if any(q.status == "pending" for q in questions):
+        db.rollback()
+        raise NotReadyToSubmit("Answer the pending questions first.")
+    reference = f"PRACTICE-{secrets.token_hex(5).upper()}"
+    try:
+        result = _preview(
+            db,
+            user_id,
+            storage,
+            questions,
+            run=functools.partial(browser.run_submission, confirmation=reference),
+        )
+    except (browser.PreviewError, OSError):
+        application.status = "submit_failed"
+    else:
+        application.status = "submitted"
+        application.screenshot = result.screenshot
+        application.submitted_at = utcnow()
+        application.submitted_by = by
+        application.submission_target = "practice"
+        application.confirmation_ref = reference
+    db.add(
+        ApplicationEvent(
+            user_id=user_id,
+            application_id=application_id,
+            request_id=request_id,
+            status=application.status,
+        )
+    )
+    db.commit()
+    return get_detail(db, user_id, application_id)
+
+
+def submissions_today(db: Session, user_id: uuid.UUID) -> int:
+    """Submissions since midnight UTC, counted from the append-only event history."""
+    start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(ApplicationEvent)
+            .where(
+                ApplicationEvent.user_id == user_id,
+                ApplicationEvent.status == "submitted",
+                ApplicationEvent.created_at >= start,
+            )
+        )
+        or 0
+    )

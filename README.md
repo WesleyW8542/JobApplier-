@@ -4,26 +4,35 @@ An AI-assisted job discovery and application platform. It finds recently posted
 jobs, scores them against a candidate's confirmed profile, prepares applications with
 grounded, personalized answers, and asks the candidate whenever it isn't sure.
 
-> **Status: Milestone 15 of 17.** Accounts, the candidate profile, resume/transcript upload
-> with reviewed auto-extraction, a searchable Markdown knowledge base with an answer library,
-> interchangeable AI providers (your own Claude Code/Codex plan, API keys or local models),
-> job discovery from public job boards you follow, explained match scoring, and local application
-> previews with answer review work end to end. The app now includes an encrypted credential
-> vault with encrypted backup and password-manager import/export, Gmail and Outlook
-> connection setup, a local practice portal, a background worker with an emergency pause,
-> and daily reports.
-> See
-> [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
+> **Status: all 17 roadmap milestones implemented (v1.0.0).** It runs locally on your own
+> PC. Application submission (Review and Autonomous modes) targets a **local practice
+> portal only**; no employer portal adapter exists. See [docs/ROADMAP.md](docs/ROADMAP.md)
+> and the known gaps in [docs/SECURITY.md](docs/SECURITY.md).
 
-## Planned features
-- **Job discovery** from permitted sources (Greenhouse, Lever, Ashby, public internship lists), deduplicated, with verified posting dates
-- **Hybrid matching**: deterministic eligibility checks first, AI reasoning second, explained 0–100 scores
-- **Application agent** (Playwright) with deterministic field mapping and AI for open-ended questions
-- **Grounded answers** from the candidate's own Markdown knowledge base, never fabricated
-- **Clarification inbox**: sensitive or uncertain questions always go to the human
-- **Interchangeable AI providers**: Claude Code, Codex, OpenAI, Anthropic, Gemini, local models, with authorized fallback
-- **Encrypted credential vault** for career portal accounts, plus Gmail/Outlook OAuth for verification emails and recruitment tracking
-- **Three modes**: Dry run (default) → Review → Autonomous
+## Features
+- **Profile and documents:**
+  - an accounts and candidate profile;
+  - résumé and transcript upload, with extraction you review before anything is saved;
+  - a Markdown knowledge base and an answer library.
+- **Job discovery** from boards you follow (Greenhouse, Lever, Ashby, public internship
+  lists), deduplicated, with posting-date confidence.
+- **Hybrid matching:** deterministic eligibility checks first, optional AI reasoning second,
+  explained 0–100 scores.
+- **Application previews** in Playwright with your confirmed details and résumé. Questions
+  go to a **clarification inbox**, and drafts are grounded in your own notes.
+- **Interchangeable AI providers:** Claude Code, Codex, OpenAI, Anthropic, Gemini or local
+  models. Fallback needs your consent, and paid fallback needs it twice.
+- **Encrypted credential vault:**
+  - encrypted backups;
+  - Bitwarden and 1Password import/export;
+  - practice registration and sign-in with encrypted session reuse.
+- **Background worker:** scheduled discovery, matching, AI scoring and drafts, with daily
+  limits and a one-click **emergency pause**.
+- **Daily reports and urgent alerts,** in the app or by your own SMTP server.
+- **Recruitment Inbox:** opt-in Gmail/Outlook tracking that classifies replies, extracts
+  deadlines, flags scams and updates application status.
+- **Three modes:** Dry run (default), Review and Autonomous. Changing mode needs your
+  password, and submission is practice-only.
 
 ## Architecture
 ```mermaid
@@ -38,7 +47,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · decisions: [docs/DECISI
 
 ## Tech stack
 Next.js 16 · TypeScript · Tailwind CSS 4 · Python 3.13 · FastAPI · Pydantic · SQLAlchemy · Alembic ·
-PostgreSQL 17 + pgvector · Redis · pypdf · python-docx · Playwright · Docker Compose · pytest
+PostgreSQL 17 + pgvector · pypdf · python-docx · Playwright · Docker Compose · pytest
 
 ## Getting started (Windows 11)
 Prerequisites: Git, Python 3.12+, Node.js 20+, Docker Desktop.
@@ -71,8 +80,10 @@ Automation and daily reports run in a separate process. From `backend`, in a sec
 ```
 
 Turn automation on and set limits on the **Automation** page; set up reports on **Reports &
-Activity**. **Pause all automation** stops it at once. Drafts stop at the local preview, and
-nothing is submitted.
+Activity**; turn on mailbox tracking in the **Recruitment Inbox**. **Pause all automation**
+stops it at once. In Dry run mode drafts stop at the local preview. Review and Autonomous
+modes submit only to the local practice portal. To run everything unattended, see
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Run an application preview
 
@@ -113,7 +124,11 @@ and [docs/PRIVACY.md](docs/PRIVACY.md).
 (MIT, BSD, Apache-2.0); see [docs/DECISIONS.md](docs/DECISIONS.md) D14 on avoiding AGPL.
 
 ## Current limitations
-Application previews use a local form. You add the questions, and AI drafts use passages
-from your notes or saved answers. Portal registration and email verification use the practice
-site and a mock mailbox. Knowledge search is keyword-based. Extraction is rule-based and requires
-text in uploaded PDFs. Password reset is planned.
+- **Practice targets only:** submission, portal registration and email verification use
+  the local practice portal and a mock mailbox. No employer ATS adapter exists.
+- **Mailboxes:** Gmail and Outlook need your own OAuth app registrations. Recruitment
+  classification is rule-based and English-only.
+- **Search and extraction:** knowledge search is keyword-based. Extraction is rule-based and
+  needs text in uploaded PDFs.
+- **Security gaps:** uploaded files aren't encrypted at rest, and there is no password
+  reset. See [docs/SECURITY.md](docs/SECURITY.md) for every known gap.

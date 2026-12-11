@@ -1,11 +1,13 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Response, status
+import httpx
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, StringConstraints
 
 from app.api.deps import AuthDep, DbDep, SettingsDep
 from app.core.config import Settings
+from app.services.auth import account_deletion
 from app.services.auth import service as auth
 
 router = APIRouter(prefix="/auth")
@@ -27,6 +29,11 @@ class LoginIn(BaseModel):
 
 class ReauthIn(BaseModel):
     password: LoginPassword
+
+
+class DeleteAccountIn(BaseModel):
+    password: LoginPassword
+    confirm_email: EmailStr  # typed again, so a stray click can't delete an account
 
 
 class MeOut(BaseModel):
@@ -92,3 +99,30 @@ def reauth(body: ReauthIn, ctx: AuthDep, db: DbDep, settings: SettingsDep) -> No
     except auth.InvalidCredentialsError as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
     db.commit()
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(
+    body: DeleteAccountIn,
+    request: Request,
+    response: Response,
+    ctx: AuthDep,
+    db: DbDep,
+    settings: SettingsDep,
+) -> None:
+    """Permanently delete the account and everything it owns."""
+    if body.confirm_email.casefold() != ctx.user.email.casefold():
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Type your account email to confirm.")
+    try:
+        auth.reauthenticate(db, settings, ctx.session, ctx.user, body.password)
+    except auth.InvalidCredentialsError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
+    with httpx.Client(
+        transport=getattr(request.app.state, "email_transport", None),
+        timeout=8.0,
+        follow_redirects=False,
+    ) as client:
+        account_deletion.delete_account(
+            db, request.app.state.vault, request.app.state.storage, client, ctx.user.id
+        )
+    response.delete_cookie(settings.session_cookie_name, path="/")

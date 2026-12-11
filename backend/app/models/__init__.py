@@ -13,6 +13,7 @@ from app.models.knowledge import Answer, AnswerVersion, KnowledgeChunk, Knowledg
 from app.models.matching import JobMatch
 from app.models.portal import PortalSession
 from app.models.profile import CandidateProfile, Education, Experience, Project
+from app.models.recruitment import RecruitmentMessage
 from app.models.report import NotificationSettings, Report
 from app.models.user import User, UserSession
 
@@ -49,6 +50,7 @@ __all__ = [
     "KnowledgeFile",
     "NotificationSettings",
     "Project",
+    "RecruitmentMessage",
     "Report",
     "User",
     "UserSession",

@@ -63,16 +63,21 @@ def _transfer_error(exc: Exception) -> HTTPException:
 
 # Declared before /{account_id} routes. Every transfer endpoint needs a recent password check.
 @router.post("/export/backup")
-def export_backup(body: BackupExportIn, request: Request, ctx: RecentAuthDep,
-                  db: DbDep) -> Response:
+def export_backup(
+    body: BackupExportIn, request: Request, ctx: RecentAuthDep, db: DbDep
+) -> Response:
     try:
-        data = transfer.export_backup(db, request.app.state.vault, ctx.user.id,
-                                      body.passphrase.get_secret_value())
+        data = transfer.export_backup(
+            db, request.app.state.vault, ctx.user.id, body.passphrase.get_secret_value()
+        )
     except (service.AccountConflict, VaultUnavailable, backup.BackupError) as exc:
         raise _transfer_error(exc) from exc
     name = f"jobapplier-credentials-{_stamp()}.jabackup"
-    return Response(data, media_type="application/json",
-                    headers={**NO_STORE, "Content-Disposition": f'attachment; filename="{name}"'})
+    return Response(
+        data,
+        media_type="application/json",
+        headers={**NO_STORE, "Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 @router.post("/export/csv")
@@ -82,8 +87,11 @@ def export_csv(body: CsvExportIn, request: Request, ctx: RecentAuthDep, db: DbDe
     except (service.AccountConflict, VaultUnavailable) as exc:
         raise _transfer_error(exc) from exc
     name = f"jobapplier-{body.flavor}-{_stamp()}.csv"
-    return Response(text, media_type="text/csv; charset=utf-8",
-                    headers={**NO_STORE, "Content-Disposition": f'attachment; filename="{name}"'})
+    return Response(
+        text,
+        media_type="text/csv; charset=utf-8",
+        headers={**NO_STORE, "Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 @router.post("/import/preview", response_model=ImportPreviewOut)
@@ -96,13 +104,13 @@ def import_preview(
     passphrase: Annotated[str | None, Form(max_length=1024)] = None,
 ) -> ImportPreviewOut:
     try:
-        fmt, entries = transfer.preview(db, request.app.state.vault, ctx.user.id, _read(file),
-                                        passphrase or None)
+        fmt, entries = transfer.preview(
+            db, request.app.state.vault, ctx.user.id, _read(file), passphrase or None
+        )
     except (formats.FormatError, VaultUnavailable) as exc:
         raise _transfer_error(exc) from exc
     response.headers.update(NO_STORE)
-    return ImportPreviewOut(format=fmt,
-                            entries=[ImportPreviewEntry(**e.__dict__) for e in entries])
+    return ImportPreviewOut(format=fmt, entries=[ImportPreviewEntry(**e.__dict__) for e in entries])
 
 
 @router.post("/import", response_model=ImportResultOut)
@@ -117,7 +125,8 @@ def import_accounts(
     indexes = {int(i) for i in selected.split(",")}
     try:
         imported, skipped = transfer.import_selected(
-            db, request.app.state.vault, ctx.user.id, _read(file), passphrase or None, indexes)
+            db, request.app.state.vault, ctx.user.id, _read(file), passphrase or None, indexes
+        )
     except (formats.FormatError, service.AccountConflict, VaultUnavailable) as exc:
         raise _transfer_error(exc) from exc
     return ImportResultOut(imported=imported, skipped=skipped)

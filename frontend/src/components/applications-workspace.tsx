@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApplicationQuestionForm } from "@/components/application-question-form";
+import { useReauth } from "@/components/reauth-dialog";
 import { api } from "@/lib/api";
-import { APPLICATION_STATUS, type Application, type ApplicationDetail } from "@/lib/applications";
+import { APPLICATION_STATUS, RECRUITMENT_STATUS, type Application, type ApplicationDetail } from "@/lib/applications";
 
 const PAGE_SIZE = 25;
 const linkStyle = "font-medium text-indigo-700 hover:underline";
@@ -17,6 +18,8 @@ function ApplicationHistory({ id }: { id: string }) {
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
+  const [mode, setMode] = useState("dry_run");
+  const { withReauth, dialog } = useReauth();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -25,8 +28,28 @@ function ApplicationHistory({ id }: { id: string }) {
       .catch((err: Error) => {
         if (!controller.signal.aborted) setError(err.message);
       });
+    api<{ operating_mode: string }>("/automation/status", { signal: controller.signal })
+      .then((s) => setMode(s.operating_mode))
+      .catch(() => undefined);
     return () => controller.abort();
   }, [id]);
+
+  async function submit() {
+    if (!window.confirm("Submit this application to the practice portal? This can’t be undone.")) return;
+    setRunning(true);
+    setError("");
+    const requestId = crypto.randomUUID();
+    try {
+      setDetail(await withReauth(() => api<ApplicationDetail>(`/applications/${id}/submit`, {
+        method: "POST",
+        body: JSON.stringify({ request_id: requestId, confirm: true }),
+      })));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t submit.");
+    } finally {
+      setRunning(false);
+    }
+  }
 
   async function runPreview() {
     setRunning(true);
@@ -56,18 +79,39 @@ function ApplicationHistory({ id }: { id: string }) {
             <p className="text-sm text-slate-600">{detail.company}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" className={buttonStyle} onClick={runPreview} disabled={running}>
-              {running ? "Running…" : detail.status === "ready_to_resume" ? "Resume dry run" : "Run local preview"}
-            </button>
+            {detail.status !== "submitted" && (
+              <button type="button" className={buttonStyle} onClick={runPreview} disabled={running}>
+                {running ? "Running…" : detail.status === "ready_to_resume" ? "Resume dry run" : "Run local preview"}
+              </button>
+            )}
             <p role="status" className="text-sm text-slate-700">{APPLICATION_STATUS[detail.status]}</p>
+            {mode !== "dry_run" && detail.status === "preview_ready" && detail.missing_fields.length === 0 && (
+              <button type="button" className={buttonStyle} disabled={running} onClick={submit}>
+                Submit to practice portal
+              </button>
+            )}
           </div>
+          {detail.status === "submitted" && (
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+              Submitted {detail.submitted_at ? new Date(detail.submitted_at).toLocaleString() : ""}
+              {detail.submitted_by === "automation" ? " by Autonomous mode" : ""}. Practice confirmation{" "}
+              <span className="font-mono">{detail.confirmation_ref}</span>. Nothing was sent to an employer.
+            </p>
+          )}
+          {dialog}
+          {detail.recruitment_status && (
+            <p className="text-sm text-slate-700">
+              From your email: <span className="font-medium">{RECRUITMENT_STATUS[detail.recruitment_status] ?? detail.recruitment_status}</span>{" "}
+              <Link href={`/inbox?application=${id}`} className="text-indigo-700 hover:underline">See messages</Link>
+            </p>
+          )}
           {detail.status === "awaiting_answers" && (
             <p className="text-sm text-amber-800">Resolve the questions in Clarifications, then run the preview again.</p>
           )}
           {detail.status === "preview_failed" && (
             <p className="text-sm text-rose-700">The preview could not finish. Check that Playwright Chromium is installed and retry.</p>
           )}
-          {(detail.status === "preview_ready" || detail.status === "needs_review") && (
+          {(detail.status === "preview_ready" || detail.status === "needs_review" || detail.status === "submitted") && (
             <>
               {detail.missing_fields.length > 0 && (
                 <p className="text-sm text-amber-800">Missing fields — {detail.missing_fields.join(", ")}.</p>

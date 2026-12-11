@@ -15,7 +15,7 @@ class Environment(StrEnum):
 
 
 class OperatingMode(StrEnum):
-    """Global application submission mode. Per-user overrides arrive in a later milestone."""
+    """Submission mode. Each user picks one (M17), capped by ``max_operating_mode``."""
 
     DRY_RUN = "dry_run"
     REVIEW = "review"
@@ -41,6 +41,9 @@ class Settings(BaseSettings):
 
     # Safe default: nothing is ever submitted unless a user explicitly opts in.
     default_operating_mode: OperatingMode = OperatingMode.DRY_RUN
+    # The most a user may choose (M17). Autonomous needs the server owner to raise this AND
+    # the user to opt in with a password check. Submissions only reach the practice portal.
+    max_operating_mode: OperatingMode = OperatingMode.REVIEW
 
     # Defaults match docker-compose.yml / .env.example for local development only.
     database_url: str = (
@@ -56,6 +59,9 @@ class Settings(BaseSettings):
     reauth_window_minutes: int = 5
     max_failed_logins: int = 5
     lockout_minutes: int = 15
+    # Per-IP limits on unauthenticated endpoints (M17), on top of the per-account lockout.
+    login_ip_limit: int = 20  # attempts per 10 minutes
+    register_ip_limit: int = 10  # accounts per hour
 
     # --- Documents ---
     # Uploaded files live outside the repo by default (gitignored storage/ at repo root).

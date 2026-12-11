@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.models.automation import TaskRun
 from app.models.clarification import Clarification
+from app.models.recruitment import RecruitmentMessage
 from app.models.report import NotificationSettings, Report
 from app.models.user import User
 from app.services.automation import queue
@@ -101,10 +102,17 @@ def tick(db: Session, at: datetime | None = None) -> int:
         Clarification.created_at
         > func.coalesce(NotificationSettings.last_alert_check_at, NotificationSettings.created_at),
     )
+    new_mail = exists().where(
+        RecruitmentMessage.user_id == NotificationSettings.user_id,
+        RecruitmentMessage.category.in_(build.URGENT_MAIL),
+        RecruitmentMessage.suspicious.is_(False),
+        RecruitmentMessage.created_at
+        > func.coalesce(NotificationSettings.last_alert_check_at, NotificationSettings.created_at),
+    )
     waiting = list(
         db.scalars(
             select(NotificationSettings)
-            .where(NotificationSettings.urgent_alerts.is_(True), new_question)
+            .where(NotificationSettings.urgent_alerts.is_(True), new_question | new_mail)
             .with_for_update(skip_locked=True)
         )
     )
@@ -211,7 +219,8 @@ def generate_urgent(
     db: Session, settings: Settings, user_id: uuid.UUID, since: datetime, until: datetime, key: str
 ) -> Report | None:
     data = build.pending_clarifications(db, user_id, since=since)
-    if data["pending"] == 0:
+    data["messages"] = build.urgent_mail(db, user_id, since)
+    if data["pending"] == 0 and not data["messages"]:
         return None  # answered before the alert went out
     return _store(
         db,

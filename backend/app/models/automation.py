@@ -23,6 +23,12 @@ class AutomationSettings(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     prepare_drafts: Mapped[bool] = mapped_column(Boolean, default=False)
     drafts_daily_limit: Mapped[int] = mapped_column(Integer, default=5)
     next_discovery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # dry_run | review | autonomous (M17). Changing it needs a recent password check.
+    operating_mode: Mapped[str] = mapped_column(
+        String(12), default="dry_run", server_default="dry_run"
+    )
+    submissions_daily_limit: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    mode_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TaskRun(UUIDPrimaryKey, UserOwned, Timestamps, Base):
