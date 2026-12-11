@@ -1,16 +1,16 @@
 # AI providers
 
-Contract: `backend/app/services/ai/base.py` (see DECISIONS D4–D6). Policy sources
-checked **2026-12-11**. Re-verify before M5, because they changed several times in 2026.
+Contract: `backend/app/services/ai/base.py`; policy in `router.py` (DECISIONS D4–D6, D18).
+Policy sources and CLI flags re-checked **2026-12-11** (M5).
 
 | Provider | Auth | Billing | Local | Hosted | Status |
 |---|---|---|---|---|---|
-| Claude Code CLI | User's own `claude` login (official flow) | User's plan limits | ✅ | ❌ (not allowed for third-party apps) | ⏳ M5 |
-| Anthropic API | User's own API key | Pay per use | ✅ | ✅ | ⏳ M5 |
-| Codex CLI / SDK | User's own ChatGPT login via Codex | User's plan | ✅ | Only via OpenAI partner program | ⏳ M5 |
-| OpenAI API | User's own API key | Pay per use | ✅ | ✅ | ⏳ M5 |
-| Gemini API | User's own API key | Free tier / pay | ✅ | ✅ | ⏳ M5 |
-| Ollama / LM Studio | none | Free | ✅ | — | Optional |
+| Claude Code CLI | User's own `claude` login (official flow) | User's plan limits | ✅ | ❌ (not allowed for third-party apps) | ✅ M5 |
+| Anthropic API | User's own API key | Pay per use | ✅ | ✅ | ✅ M5 (default `claude-opus-5-5`) |
+| Codex CLI | User's own ChatGPT login via Codex | User's plan | ✅ | Only via OpenAI partner program | ✅ M5 |
+| OpenAI API | User's own API key | Pay per use | ✅ | ✅ | ✅ M5 (Responses API, strict schema) |
+| Gemini API | User's own API key | Free tier / pay | ✅ | ✅ | ✅ M5 |
+| Ollama | none | Free | ✅ | — | ✅ M5 |
 
 ## Rules
 - We never read, copy or store Claude.ai or ChatGPT session credentials. The CLI owns them.
@@ -22,8 +22,18 @@ checked **2026-12-11**. Re-verify before M5, because they changed several times 
 - Status values: `ready, connected, not_installed, auth_required, rate_limited,
   usage_exhausted, connection_failed, unsupported_auth`.
 
+## How a request runs
+`claude -p --output-format json --json-schema … --tools "" --system-prompt … --strict-mcp-config
+--no-session-persistence --permission-mode dontAsk --max-turns 3` (prompt on stdin; with an npm
+`.cmd` shim on Windows the schema goes in the prompt instead and we validate the JSON).
+`codex exec --json --sandbox read-only --skip-git-repo-check --ephemeral --output-schema FILE
+-o FILE -`. Readiness checks use no tokens: `claude auth status`, `codex login status`, or the
+provider's model list.
+
 ## Sources
 - https://code.claude.com/docs/en/legal-and-compliance
 - https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan
 - https://developers.openai.com/codex/auth · https://developers.openai.com/codex/app-server
 - https://developers.openai.com/siwc/quickstart
+- https://code.claude.com/docs/en/cli-reference · https://code.claude.com/docs/en/headless
+- https://learn.chatgpt.com/docs/non-interactive-mode

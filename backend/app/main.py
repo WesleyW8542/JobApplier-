@@ -12,8 +12,10 @@ from fastapi.responses import JSONResponse
 from app import __version__
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
+from app.core.crypto import SecretBox, load_key
 from app.core.db import build_engine, build_sessionmaker
 from app.core.logging import configure_logging, request_id_var
+from app.services.ai.router import AIRouter
 from app.services.documents.storage import LocalFileStorage
 
 logger = logging.getLogger("app.http")
@@ -35,6 +37,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = build_engine(settings.database_url)
     app.state.sessionmaker = build_sessionmaker(app.state.engine)
     app.state.storage = LocalFileStorage(settings.storage_dir)
+    # Fails fast in production when SECRETS_KEY is missing.
+    app.state.secret_box = SecretBox(load_key(settings))
+    app.state.ai_router = AIRouter(settings, app.state.secret_box)
 
     @app.middleware("http")
     async def csrf_origin_check(

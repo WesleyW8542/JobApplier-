@@ -1,0 +1,218 @@
+from fastapi import APIRouter, HTTPException, Request, status
+
+from app.api.deps import AuthDep, DbDep, RecentAuthDep, SettingsDep
+from app.services.ai import service as ai
+from app.services.ai.base import AIRequest, ProviderError, ProviderKind, ProviderStatus
+from app.services.ai.registry import CATALOG, is_available
+from app.services.ai.router import (
+    STATUS_FOR_REASON,
+    AIRouter,
+    AIUnavailableError,
+    NoProviderConfiguredError,
+    reason_code,
+)
+from app.services.ai.schemas import (
+    AISettingsIO,
+    ApiKeyIn,
+    CheckOut,
+    OrderIn,
+    ProviderConfigIn,
+    ProviderConfigOut,
+    ProviderOut,
+    TestRunOut,
+    UsageOut,
+)
+
+router = APIRouter(prefix="/ai")
+
+SAMPLE_REQUEST = AIRequest(
+    task="connection_test",
+    instructions=(
+        "This is a connectivity test for a job-application assistant. Set ok to true and "
+        "write one short, friendly sentence wishing a job seeker luck."
+    ),
+    output_schema={
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}, "message": {"type": "string"}},
+        "required": ["ok", "message"],
+        "additionalProperties": False,
+    },
+    max_output_tokens=2000,
+    timeout_seconds=120,
+)
+
+
+def _router(request: Request) -> AIRouter:
+    return request.app.state.ai_router
+
+
+def _kind(value: str) -> ProviderKind:
+    try:
+        return ProviderKind(value)
+    except ValueError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown provider.") from None
+
+
+def _config_out(config) -> ProviderConfigOut:
+    return ProviderConfigOut(
+        enabled=config.enabled,
+        priority=config.priority,
+        model=config.model,
+        has_api_key=config.api_key_ciphertext is not None,
+        api_key_hint=config.api_key_hint,
+        daily_request_limit=config.daily_request_limit,
+        monthly_token_limit=config.monthly_token_limit,
+        last_status=config.last_status,
+        last_checked_at=config.last_checked_at,
+    )
+
+
+@router.get("/providers", response_model=list[ProviderOut])
+def list_providers(ctx: AuthDep, db: DbDep, settings: SettingsDep) -> list[ProviderOut]:
+    configs = {c.provider: c for c in ai.list_configs(db, ctx.user.id)}
+    out = []
+    for info in CATALOG.values():
+        config = configs.get(info.kind.value)
+        out.append(
+            ProviderOut(
+                kind=info.kind,
+                label=info.label,
+                billing_mode=info.billing_mode,
+                needs_api_key=info.needs_api_key,
+                local_only=info.local_only,
+                available=is_available(info, settings),
+                default_model=info.default_model,
+                model_hint=info.model_hint,
+                description=info.description,
+                setup=info.setup,
+                config=_config_out(config) if config else None,
+            )
+        )
+    # Configured providers first, in the user's order.
+    return sorted(out, key=lambda p: (p.config is None, p.config.priority if p.config else 0))
+
+
+@router.put("/providers/{kind}", response_model=ProviderConfigOut)
+def update_provider(
+    kind: str, body: ProviderConfigIn, ctx: AuthDep, db: DbDep, settings: SettingsDep
+) -> ProviderConfigOut:
+    try:
+        config = ai.update_config(
+            db,
+            settings,
+            ctx.user.id,
+            _kind(kind),
+            enabled=body.enabled,
+            model=body.model,
+            daily_request_limit=body.daily_request_limit,
+            monthly_token_limit=body.monthly_token_limit,
+        )
+    except ai.AIConfigError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    return _config_out(config)
+
+
+@router.put("/providers/{kind}/api-key", status_code=status.HTTP_204_NO_CONTENT)
+def save_api_key(
+    kind: str, body: ApiKeyIn, request: Request, ctx: RecentAuthDep, db: DbDep
+) -> None:
+    """Write-only. Needs a recent password confirmation. The key is never returned."""
+    try:
+        ai.set_api_key(db, request.app.state.secret_box, ctx.user.id, _kind(kind), body.api_key)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+@router.delete("/providers/{kind}/api-key", status_code=status.HTTP_204_NO_CONTENT)
+def delete_api_key(kind: str, ctx: AuthDep, db: DbDep) -> None:
+    ai.clear_api_key(db, ctx.user.id, _kind(kind))
+
+
+@router.put("/providers-order", status_code=status.HTTP_204_NO_CONTENT)
+def reorder_providers(body: OrderIn, ctx: AuthDep, db: DbDep) -> None:
+    try:
+        ai.set_order(db, ctx.user.id, body.order)
+    except ai.AIConfigError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+@router.post("/providers/{kind}/check", response_model=CheckOut)
+async def check_provider(
+    kind: str, request: Request, ctx: AuthDep, db: DbDep, settings: SettingsDep
+) -> CheckOut:
+    """Readiness check that uses no tokens: list models (APIs) or sign-in status (CLIs)."""
+    provider_kind = _kind(kind)
+    info = CATALOG[provider_kind]
+    if not is_available(info, settings):
+        return CheckOut(
+            status=ProviderStatus.UNSUPPORTED_AUTH.value,
+            detail="Only available when the app runs on your own computer.",
+        )
+    config = ai.get_or_create_config(db, ctx.user.id, provider_kind)
+    if info.needs_api_key and config.api_key_ciphertext is None:
+        db.commit()
+        return CheckOut(status=ProviderStatus.AUTH_REQUIRED.value, detail="Add an API key first.")
+    provider = _router(request).make_provider(config)
+    models: list[str] = []
+    try:
+        if hasattr(provider, "list_models"):
+            models = await provider.list_models()
+            result = ProviderStatus.CONNECTED
+        else:
+            result = await provider.check_connection()
+    except ProviderError as exc:
+        code = reason_code(exc)
+        result = STATUS_FOR_REASON.get(code, ProviderStatus.CONNECTION_FAILED)
+        ai.mark_checked(db, config, result.value)
+        return CheckOut(status=result.value, detail=str(exc))
+    ai.mark_checked(db, config, result.value)
+    return CheckOut(status=result.value, detail=getattr(provider, "detail", None), models=models)
+
+
+@router.post("/test-run", response_model=TestRunOut)
+async def test_run(request: Request, ctx: AuthDep, db: DbDep) -> TestRunOut:
+    """One tiny real request through the router, using the user's provider order and rules."""
+    try:
+        routed = await _router(request).run(db, ctx.user.id, SAMPLE_REQUEST)
+    except NoProviderConfiguredError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except AIUnavailableError as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "message": "No provider completed the request.",
+                "attempts": [
+                    {"provider": a.provider.value, "outcome": a.outcome} for a in exc.attempts
+                ],
+            },
+        ) from exc
+    return TestRunOut(
+        provider=routed.result.provider,
+        model=routed.result.model,
+        output=routed.result.output,
+        latency_ms=round(routed.result.latency_ms, 1),
+        attempts=[{"provider": a.provider.value, "outcome": a.outcome} for a in routed.attempts],
+    )
+
+
+@router.get("/settings", response_model=AISettingsIO)
+def read_settings(ctx: AuthDep, db: DbDep) -> AISettingsIO:
+    prefs = ai.get_settings(db, ctx.user.id)
+    db.commit()
+    return AISettingsIO.model_validate(prefs)
+
+
+@router.put("/settings", response_model=AISettingsIO)
+def write_settings(body: AISettingsIO, ctx: AuthDep, db: DbDep) -> AISettingsIO:
+    prefs = ai.update_settings(
+        db,
+        ctx.user.id,
+        allow_fallback=body.allow_fallback,
+        allow_paid_fallback=body.allow_paid_fallback,
+    )
+    return AISettingsIO.model_validate(prefs)
+
+
+@router.get("/usage", response_model=UsageOut)
+def read_usage(ctx: AuthDep, db: DbDep) -> UsageOut:
+    return UsageOut.model_validate(ai.usage_summary(db, ctx.user.id), from_attributes=True)

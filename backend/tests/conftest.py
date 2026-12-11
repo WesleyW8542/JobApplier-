@@ -20,6 +20,8 @@ TEST_DATABASE_URL = os.environ.get(
 )
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ORIGIN = "http://localhost:3000"
+# Synthetic, test-only: base64 of 32 bytes 0x01..0x20.
+TEST_SECRETS_KEY = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="
 
 
 def _ensure_database(url: str) -> None:
@@ -60,6 +62,9 @@ def settings(migrated_db: str, tmp_path: Path) -> Settings:
         database_url=migrated_db,
         cors_origins=[ORIGIN],
         storage_dir=tmp_path / "storage",  # uploads never touch the real storage folder
+        secrets_key=TEST_SECRETS_KEY,  # never the developer's key file
+        secrets_key_file=tmp_path / "secrets" / "app.key",
+        enable_local_providers=True,
     )
 
 

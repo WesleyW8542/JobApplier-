@@ -48,7 +48,7 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="border-t border-slate-200 p-4 text-xs text-slate-400">v0.4 · Milestone 4</div>
+      <div className="border-t border-slate-200 p-4 text-xs text-slate-400">v0.5 · Milestone 5</div>
     </aside>
   );
 }

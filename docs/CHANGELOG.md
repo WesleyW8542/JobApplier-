@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## 0.5.0 — Milestone 5: AI providers
+### Added
+- Interchangeable AI providers behind one contract: Claude Code and Codex CLIs (your own plan),
+  Anthropic, OpenAI and Gemini APIs (your own key), and local Ollama models.
+- Provider router with user-defined order, consent-based fallback, retries, output validation,
+  daily request and monthly token limits, and usage and provider-switch history.
+- AI Providers page with connection checks, model lists, a test request and usage display.
+- Password re-confirmation dialog for sensitive changes.
+### Security
+- API keys encrypted at rest (AES-256-GCM, bound to the owner), write-only, never logged.
+- CLI providers run sandboxed: empty working folder, no API keys or app secrets in their
+  environment, prompt over stdin, no tools.
+- Untrusted text is fenced in prompts; switching from a plan to a paid API needs explicit consent.
+
 ## 0.4.0 — Milestone 4: Knowledge base
 ### Added
 - Markdown knowledge base with folders, editor and live preview.

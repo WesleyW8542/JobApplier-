@@ -5,11 +5,12 @@ local models) implements ``AIProvider``. The rest of the application only ever s
 ``AIRequest`` / ``AIResult`` and the error types below, so switching providers never
 touches business logic.
 
-Task-level operations from the spec (``generate_response``, ``evaluate_job_match``,
-``extract_candidate_information``, ``interpret_application_field``,
-``validate_generated_answer``) are built once, in ``services/ai/tasks`` (Milestone 5),
-on top of ``run_structured``. Adapters therefore stay small: they only translate one
-structured request into one provider call.
+Task-level operations from the spec (``evaluate_job_match`` in M7,
+``generate_response`` / ``validate_generated_answer`` in M9, ...) are written once, on top
+of ``AIRouter.run`` (``services/ai/router.py``), when the feature that needs them lands.
+Adapters therefore stay small: they only translate one structured request into one
+provider call. The router validates every output against ``output_schema`` again, so an
+adapter bug can never pass malformed data downstream.
 
 Security rules for implementers (see docs/SECURITY.md):
 * ``AIRequest`` content is the *only* data a provider may see. Never pass passwords,
@@ -127,6 +128,18 @@ class ProviderOutputError(ProviderError):
     """The provider answered but the output failed schema validation."""
 
     retryable = True
+
+
+class ProviderUnavailableError(ProviderError):
+    """Network failure, provider outage or overload."""
+
+
+class ProviderRefusedError(ProviderError):
+    """The model declined the request."""
+
+
+class ProviderRequestError(ProviderError):
+    """The provider rejected the request itself (unknown model, invalid parameter)."""
 
 
 class AIProvider(ABC):

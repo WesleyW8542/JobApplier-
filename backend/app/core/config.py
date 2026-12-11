@@ -4,7 +4,7 @@ from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -62,9 +62,30 @@ class Settings(BaseSettings):
     storage_dir: Path = Path(__file__).resolve().parents[3] / "storage"
     max_upload_bytes: int = 10 * 1024 * 1024
 
+    # --- Secrets at rest (AI provider API keys now, the credential vault in M10) ---
+    # Base64 of 32 random bytes. Kept outside the database (D8). In development, when unset,
+    # a key file is created under the gitignored secrets/ folder; production requires it.
+    secrets_key: SecretStr | None = None
+    secrets_key_file: Path = Path(__file__).resolve().parents[3] / "secrets" / "app.key"
+
+    # --- AI providers ---
+    # Local CLI providers (Claude Code, Codex) and local models use software installed on
+    # this machine with the user's own login. Never offered by a hosted deployment (D5, D6).
+    enable_local_providers: bool | None = None  # None = on except in production
+    claude_code_path: str | None = None  # default: found on PATH
+    codex_path: str | None = None
+    ollama_url: str = "http://127.0.0.1:11434"
+    ai_request_timeout_seconds: float = 120.0
+
     @property
     def cookie_secure(self) -> bool:
         return self.environment is Environment.PRODUCTION
+
+    @property
+    def local_providers_enabled(self) -> bool:
+        if self.enable_local_providers is not None:
+            return self.enable_local_providers
+        return self.environment is not Environment.PRODUCTION
 
 
 @lru_cache

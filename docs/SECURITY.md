@@ -36,8 +36,11 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | Knowledge base: paths validated as DB keys (never filesystem paths), per-file and per-user caps, zip import checks declared size before reading, skips `.obsidian/`, never overwrites; FTS queries built from `[a-z0-9]` tokens only; markdown preview renders no raw HTML and no remote images | ✅ M4 |
 | Company-specific saved answers never reused for another company | ✅ M4 |
 | Encryption of uploaded files at rest | ⏳ M10 (uses vault keys) |
+| Users' AI API keys: AES-256-GCM, bound to user + purpose, key outside the DB, write-only API behind recent re-auth, last-4 hint only | ✅ M5 (`core/crypto.py`) |
+| AI prompts: untrusted text fenced (closing tags neutralised), security preamble, schema-validated output; usage records hold counts only | ✅ M5 |
+| CLI sandbox: empty temp cwd, env allowlist (strips API keys and app secrets), prompt via stdin, no tools, no MCP, no session files, hard timeout | ✅ M5 |
+| Fallback consent: off by default; subscription→paid API needs a second explicit opt-in; refusals never fall back | ✅ M5 |
 | SSRF guard for user-supplied URLs (block private IPs, http/https only) | ⏳ M6 |
-| AI sandbox (restricted cwd, tool allowlist, timeouts, no repo access) | ⏳ M5 |
 | Envelope-encrypted vault, KEK outside DB | ⏳ M10 |
 | OAuth token encryption, revocation on disconnect | ⏳ M11 |
 | Sender and domain validation, link allowlists, phishing checks for verification mail | ⏳ M12 |

@@ -61,6 +61,26 @@ explainable, and a personal knowledge base is small. Weakness: synonyms ("challe
 function and blended with FTS scores. The answer library uses the same search on questions;
 answers with a company set are only suggested for that company.
 
+### D18 — AI providers: official SDKs, one router, consent-gated fallback — Accepted (M5)
+API providers use their official SDKs (`anthropic`, `openai`, `google-genai`; Apache-2.0)
+with the user's own key passed explicitly, so ambient server credentials are never used.
+CLI providers run the user's own signed-in `claude` / `codex` in a sandbox (empty temp dir,
+env allowlist that strips API keys so plan usage never silently becomes API billing, prompt
+on stdin). Claude Code's `--bare` mode is avoided because it ignores subscription login.
+The router owns policy: fallback off by default; plan/local → paid API needs a second
+opt-in; refusals are never retried elsewhere; invalid output and timeouts get one retry;
+output is re-validated with `jsonschema`. Limits are daily requests and monthly tokens,
+because providers report those reliably and dollar estimates would be guesses. Anthropic
+requests on current models enable server-side refusal fallback (`fallbacks: "default"`),
+billed to the same key. OpenAI and Gemini have no default model; the user picks from the
+list the connection check returns.
+
+### D19 — Interim secret encryption before the vault — Accepted (M5)
+API keys are encrypted with AES-256-GCM (`cryptography`) using one app key from
+`SECRETS_KEY` or a gitignored dev key file, with the user id and purpose as associated data.
+Each row stores a `key_id` so M10 can re-encrypt under per-user data keys (D8). Saving a key
+needs a password confirmed in the last 5 minutes.
+
 ### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
 On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
 DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.

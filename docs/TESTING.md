@@ -32,7 +32,8 @@ npm run build
 | Knowledge (M4) | Path rules and chunking as pure unit tests; FTS ranking and snippets against real Postgres; zip import with Obsidian folders, bad names, non-UTF-8 and zip-bomb cases |
 | Answer library (M4) | Versioning and restore; company-specific answers never suggested for other companies |
 | User isolation (M2+) | Two clients and users; cross-user reads and writes must fail; client IDs ignored |
-| AI providers (M5) | Fake provider; recorded CLI outputs; no live calls in CI |
+| AI providers (M5) | `FakeProvider` drives router rules (order, consent, paid-fallback, retries, limits); SDK adapters run against `httpx2.MockTransport`; CLI adapters run `tests/fake_cli.py`, which reports its env/cwd/argv so tests prove the sandbox; no network, no tokens |
+| Secrets (M5) | AES-GCM round trip, owner/purpose binding, tampering, prod requires `SECRETS_KEY`; keys never in responses or logs |
 | Automation (M8+) | Local mock ATS sites served by the test suite; Playwright |
 | Email (M11+) | In-memory mock mailbox provider; phishing and lookalike-domain cases |
 | Vault (M10) | Round-trip, wrong-user key, tampered ciphertext, no plaintext in logs |

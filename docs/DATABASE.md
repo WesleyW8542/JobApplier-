@@ -3,7 +3,8 @@
 PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 **Implemented:** `users`, `sessions`, `candidate_profiles`, `education`, `experiences`,
 `projects` (M2); `documents` (M3); `knowledge_files`, `knowledge_chunks`,
-`answers`, `answer_versions` (M4). Everything else below is design.
+`answers`, `answer_versions` (M4); `ai_provider_configs`, `ai_settings`, `ai_usage_events`,
+`provider_switch_events` (M5). Everything else below is design.
 
 ## Rules
 - Every private table has `user_id UUID NOT NULL REFERENCES users ON DELETE CASCADE`
@@ -26,9 +27,10 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `knowledge_files` | 4 ✅ | user_id, path (unique per user), content (≤100k chars) |
 | `knowledge_chunks` | 4 ✅ | user_id, file_id (cascade), position, heading trail, content, `search` TSVECTOR (generated, GIN; heading weight A, body B); embedding later |
 | `answers` / `answer_versions` | 4 ✅ | user_id, question, category, company NULL (= reusable anywhere), answer, version, `search` TSVECTOR on question; versions append-only |
-| `ai_provider_configs` | 5 | user_id, provider, model, priority, billing_mode, api_key_ciphertext, budgets, fallback_allowed |
-| `ai_usage_events` | 5 | user_id, provider, task, tokens_in/out, cost_usd NULL, latency_ms, status |
-| `provider_switch_events` | 5 | user_id, from, to, reason, at |
+| `ai_provider_configs` | 5 ✅ | user_id, provider (unique per user), enabled, priority, model, api_key_ciphertext + key_id + hint (last 4), daily_request_limit, monthly_token_limit, last_status |
+| `ai_settings` | 5 ✅ | user_id (unique), allow_fallback, allow_paid_fallback (both default false) |
+| `ai_usage_events` | 5 ✅ | user_id, provider, model, task, billing_mode, status, input/output tokens, reported_cost_usd NULL, latency_ms; never prompts or outputs |
+| `provider_switch_events` | 5 ✅ | user_id, task, from_provider, to_provider, reason |
 | `jobs` (shared) | 6 | fingerprint (unique), company, title, location, url, posted_at, posted_date_confidence, discovered_at, source refs, status (open/expired) |
 | `job_source_refs` | 6 | job_id, source, source_job_id (unique pair) |
 | `user_jobs` | 7 | user_id, job_id, match_score, explanation JSONB, eligibility JSONB, state |

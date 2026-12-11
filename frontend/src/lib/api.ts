@@ -20,6 +20,10 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public fieldErrors: Record<string, string> = {},
+    /** Machine-readable code, e.g. "reauth_required". */
+    public code?: string,
+    /** The structured `detail` object, when the server sent one. */
+    public data?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -31,7 +35,8 @@ function parseError(status: number, body: unknown): ApiError {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return new ApiError(status, detail);
   if (detail && typeof detail === "object" && "message" in detail) {
-    return new ApiError(status, String((detail as { message: unknown }).message));
+    const d = detail as Record<string, unknown>;
+    return new ApiError(status, String(d.message), {}, typeof d.code === "string" ? d.code : undefined, d);
   }
   if (Array.isArray(detail)) {
     // FastAPI 422: map each error to a dotted field path, e.g. "education.0.end_date".

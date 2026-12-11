@@ -134,3 +134,41 @@ def test_answers_are_private(app):
     assert bob.get("/api/answers/suggest", params={"question": "Why this role?"}).json() == []
 
     assert alice.get(f"/api/answers/{aid}").json()["answer"] == "Alice's reason."
+
+
+def test_ai_provider_settings_are_private(app):
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    alice.put("/api/ai/providers/anthropic_api/api-key", json={"api_key": "sk-test-alice-0001"})
+    alice.put("/api/ai/providers/anthropic_api", json={"enabled": True})
+    alice.put("/api/ai/settings", json={"allow_fallback": True, "allow_paid_fallback": True})
+
+    assert all(p["config"] is None for p in bob.get("/api/ai/providers").json())
+    assert bob.get("/api/ai/settings").json()["allow_fallback"] is False
+    assert bob.get("/api/ai/usage").json() == {"providers": [], "recent": [], "switches": []}
+    # Bob removing "his" key never touches Alice's.
+    bob.delete("/api/ai/providers/anthropic_api/api-key")
+    anth = next(p for p in alice.get("/api/ai/providers").json() if p["kind"] == "anthropic_api")
+    assert anth["config"]["has_api_key"] is True and anth["config"]["enabled"] is True
+    # Bob's test run can't use Alice's provider.
+    assert bob.post("/api/ai/test-run").status_code == 409
+
+
+def test_api_key_ciphertext_is_bound_to_its_owner(app):
+    from sqlalchemy import select
+
+    from app.models.ai import AIProviderConfig
+    from app.services.ai import service as ai
+
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    alice.put("/api/ai/providers/openai_api/api-key", json={"api_key": "sk-test-alice-0002"})
+    bob.put("/api/ai/providers/openai_api/api-key", json={"api_key": "sk-test-bob-00003"})
+    with app.state.sessionmaker() as db:
+        a_cfg, b_cfg = db.scalars(select(AIProviderConfig).order_by(AIProviderConfig.created_at)).all()
+        # Copying Alice's ciphertext into Bob's row yields nothing usable.
+        b_cfg.api_key_ciphertext = a_cfg.api_key_ciphertext
+        assert ai.decrypt_api_key(app.state.secret_box, b_cfg) is None
+        assert ai.decrypt_api_key(app.state.secret_box, a_cfg) == "sk-test-alice-0002"
