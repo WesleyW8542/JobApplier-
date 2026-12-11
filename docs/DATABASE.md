@@ -22,7 +22,6 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `sessions` | 2 ✅ | user_id, token_hash (SHA-256 of cookie token), expires_at, last_reauth_at |
 | `candidate_profiles` | 2 ✅ | user_id (unique), contact, links, work_authorization*, requires_sponsorship*, skills[], certifications[], languages[], preferred_locations[], employment_types[], salary, availability |
 | `education`, `experiences`, `projects` | 2 ✅ | user_id, position (order), structured fields; dates as YYYY-MM |
-| `job_preferences` | 6 | user_id, titles[], keywords, excluded, locations, remote_mode, min_score, max_daily |
 | `documents` | 3 ✅ | user_id, kind, label, is_default, filename (display), content_type, size_bytes, sha256 (unique per user), storage_key, parse_status, text_content, extraction JSONB, extraction_status |
 | `knowledge_files` | 4 ✅ | user_id, path (unique per user), content (≤100k chars) |
 | `knowledge_chunks` | 4 ✅ | user_id, file_id (cascade), position, heading trail, content, `search` TSVECTOR (generated, GIN; heading weight A, body B); embedding later |
@@ -31,8 +30,10 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `ai_settings` | 5 ✅ | user_id (unique), allow_fallback, allow_paid_fallback (both default false) |
 | `ai_usage_events` | 5 ✅ | user_id, provider, model, task, billing_mode, status, input/output tokens, reported_cost_usd NULL, latency_ms; never prompts or outputs |
 | `provider_switch_events` | 5 ✅ | user_id, task, from_provider, to_provider, reason |
-| `jobs` (shared) | 6 | fingerprint (unique), company, title, location, url, posted_at, posted_date_confidence, discovered_at, source refs, status (open/expired) |
-| `job_source_refs` | 6 | job_id, source, source_job_id (unique pair) |
+| `jobs` (shared, no user_id) | 6 ✅ | fingerprint (unique), company, title, location, remote, employment_type, description (plain text), application_url, posted_at, posted_date_confidence, deadline, salary_text, status (open/closed), first_seen_at, last_seen_at, closed_at |
+| `job_source_refs` (shared) | 6 ✅ | job_id (cascade), source, board, source_job_id (unique triple), url, active, last_seen_at |
+| `job_sources` | 6 ✅ | user_id, kind, identifier (unique per user), label, enabled, last_fetched_at, last_status, last_error, job_count |
+| `job_preferences` | 6 ✅ | user_id (unique), keywords[], exclude_keywords[], locations[], remote_ok, employment_types[], max_age_days (score thresholds in M7) |
 | `user_jobs` | 7 | user_id, job_id, match_score, explanation JSONB, eligibility JSONB, state |
 | `applications` | 8 | user_id, job_id (unique pair → no duplicate applications), status, mode, idempotency_key, submitted_at, confirmation JSONB |
 | `application_events` | 8 | application_id, user_id, type, detail JSONB (redacted), at |

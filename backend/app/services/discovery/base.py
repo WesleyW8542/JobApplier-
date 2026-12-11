@@ -21,13 +21,23 @@ class PostedDateConfidence(StrEnum):
     UNKNOWN = "unknown"  # never claim recency from discovered_at alone
 
 
+class EmploymentType(StrEnum):
+    INTERNSHIP = "internship"
+    FULL_TIME = "full_time"
+    PART_TIME = "part_time"
+    CONTRACT = "contract"
+    TEMPORARY = "temporary"
+
+
 class NormalizedJob(BaseModel):
     source: str
+    board: str  # the board/list it was found on (Greenhouse token, Lever site, ...)
     source_job_id: str
     company: str
     title: str
     location: str | None = None
-    employment_type: str | None = None
+    remote: bool | None = None
+    employment_type: EmploymentType | None = None
     description: str = ""
     application_url: HttpUrl
     posted_at: datetime | None = None
@@ -59,20 +69,24 @@ def job_fingerprint(company: str, title: str, location: str | None) -> str:
     Strips legal suffixes and bracketed qualifiers so "Acme, Inc." /
     "Software Engineer Intern (Summer 2027)" matches "ACME" / "Software Engineer Intern".
     """
-    c = _normalize(_COMPANY_SUFFIXES.sub("", company.lower()))
+    # Company spaces are dropped so a board slug ("examplecorp") matches "Example Corp".
+    c = _normalize(_COMPANY_SUFFIXES.sub("", company.lower())).replace(" ", "")
     t = _normalize(_TITLE_NOISE.sub("", title))
     loc = _normalize(location or "")
     return hashlib.sha256(f"{c}|{t}|{loc}".encode()).hexdigest()[:32]
 
 
-class JobQuery(BaseModel):
-    keywords: list[str] = Field(default_factory=list)
-    max_age_hours: int | None = 24
+class BoardResult(BaseModel):
+    company_name: str | None  # display label for the board, when the source provides one
+    jobs: list[NormalizedJob]
 
 
 class JobSourceAdapter(ABC):
-    name: str
+    """One source type. Adapters only call documented public endpoints on fixed hosts:
+    the user supplies a board identifier, never a URL, so there is nothing to redirect."""
+
+    kind: str
 
     @abstractmethod
-    async def fetch_jobs(self, query: JobQuery) -> list[NormalizedJob]:
-        """Fetch postings through a permitted public API or feed only."""
+    async def fetch_board(self, identifier: str) -> BoardResult:
+        """Every currently listed posting on the board. Missing postings count as closed."""

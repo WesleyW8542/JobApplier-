@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 5 (Claude Code)._
+_Last updated: 2026-12-11, end of Milestone 6 (Claude Code)._
 
 ## State
-Milestone 5 is implemented and verified, **not committed**. The owner reviews and commits
-manually. Do not start Milestone 6 until the owner says so.
+Milestone 6 is implemented and verified, **not committed**. The owner reviews and commits
+manually. Do not start Milestone 7 until the owner says so.
 
 ## Environment notes (Windows 11 dev box)
 - Docker Desktop running; `docker compose up -d` gives Postgres 17 + pgvector and Redis.
@@ -41,11 +41,18 @@ and handle `NoProviderConfiguredError` / `AIUnavailableError` by pausing, not fa
 Secrets: `core/crypto.py`; dev key file `secrets/app.key` (gitignored, created on first start).
 Tests replace the router factory with `FakeProvider`s; CLI tests use `tests/fake_cli.py`.
 
-## Next recommended tasks (Milestone 6: Job discovery)
-1. `jobs` (shared) + `job_source_refs` + `job_preferences` (per user); migration.
-2. Adapters on `services/discovery/base.py`: Greenhouse, Lever, Ashby public job-board APIs,
-   plus a public GitHub internship list; respect robots/ToS and rate limits; SSRF guard for
-   user-supplied board URLs.
-3. Normalization (title, location, remote, posted date + confidence), dedup via
-   `job_fingerprint`, expiry detection.
-4. Jobs page: list, filters, source links; manual "fetch now" (scheduling comes in M14).
+## Job discovery (M6) in brief
+`services/discovery/`: `base.py` (`NormalizedJob`, fingerprint, adapter contract),
+`sources/` (one adapter per board type + `common.py`: bounded `fetch_json`, `html_to_text`),
+`service.py` (`parse_identifier`, sources, `fetch_source` with shared cooldown, `upsert_board`,
+`list_jobs` visibility via EXISTS on refs joined to the user's enabled sources). `jobs` and
+`job_source_refs` are shared (no user_id); never expose them without the visibility filter.
+Tests inject `app.state.discovery_transport = FakeBoards().transport()`.
+
+## Next recommended tasks (Milestone 7: Job matching)
+1. `user_jobs` (user_id, job_id, score, explanation, eligibility, state) + migration.
+2. Deterministic eligibility first (location, type, degree/grad date, work authorization only
+   from what the user confirmed; never inferred), then AI scoring via
+   `app.state.ai_router` with a strict schema and the job description fenced as untrusted.
+3. Explanations with evidence from the profile/knowledge base; thresholds in preferences.
+4. Jobs page: score column, explanation drawer, sort by score; rescoring on profile change.

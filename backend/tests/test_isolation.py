@@ -172,3 +172,39 @@ def test_api_key_ciphertext_is_bound_to_its_owner(app):
         b_cfg.api_key_ciphertext = a_cfg.api_key_ciphertext
         assert ai.decrypt_api_key(app.state.secret_box, b_cfg) is None
         assert ai.decrypt_api_key(app.state.secret_box, a_cfg) == "sk-test-alice-0002"
+
+
+def test_users_only_see_jobs_from_boards_they_follow(app):
+    from tests.discovery_fixtures import FakeBoards
+
+    app.state.discovery_transport = FakeBoards().transport()
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    h = {"Origin": "http://localhost:3000"}
+    src = alice.post("/api/jobs/sources", json={"kind": "greenhouse", "identifier": "examplelabs"},
+                     headers=h).json()
+    alice.post(f"/api/jobs/sources/{src['id']}/fetch", headers=h)
+    job_id = alice.get("/api/jobs").json()["items"][0]["id"]
+
+    assert bob.get("/api/jobs").json()["total"] == 0
+    assert bob.get(f"/api/jobs/{job_id}").status_code == 404
+    assert bob.get("/api/jobs/sources").json() == []
+    # Bob can't fetch, toggle or delete Alice's source.
+    assert bob.post(f"/api/jobs/sources/{src['id']}/fetch", headers=h).status_code == 404
+    assert bob.patch(f"/api/jobs/sources/{src['id']}", json={"enabled": False},
+                     headers=h).status_code == 404
+    assert bob.delete(f"/api/jobs/sources/{src['id']}", headers=h).status_code == 404
+    assert alice.get("/api/jobs/sources").json()[0]["enabled"] is True
+    assert alice.get("/api/jobs").json()["total"] == 2
+
+
+def test_job_preferences_are_private(app):
+    alice, bob = make_client(app), make_client(app)
+    register(alice, "alice@example.com")
+    register(bob, "bob@example.com")
+    h = {"Origin": "http://localhost:3000"}
+    alice.put("/api/jobs/preferences", json={"keywords": ["intern"], "max_age_days": 7},
+              headers=h)
+    assert bob.get("/api/jobs/preferences").json()["keywords"] == []
+    assert alice.get("/api/jobs/preferences").json()["keywords"] == ["intern"]

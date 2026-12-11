@@ -81,6 +81,21 @@ API keys are encrypted with AES-256-GCM (`cryptography`) using one app key from
 Each row stores a `key_id` so M10 can re-encrypt under per-user data keys (D8). Saving a key
 needs a password confirmed in the last 5 minutes.
 
+### D20 — Job discovery: public board APIs, shared jobs, per-user boards — Accepted (M6)
+Sources are only documented public endpoints on fixed hosts: Greenhouse Job Board API,
+Lever Postings API, Ashby posting API, and the SimplifyJobs internship lists on GitHub
+(`raw.githubusercontent.com`). The user supplies a board *name* (or a careers URL on a known
+host, from which the name is parsed); arbitrary URLs are never fetched, so there is no SSRF
+surface, and redirects are not followed. Postings are public data, stored once in `jobs`
+(deduplicated by fingerprint: company without spaces or legal suffixes, title without
+bracketed qualifiers, location) with one `job_source_refs` row per board listing. A user
+sees a job only through boards they follow. A job closes when no board lists it any more
+and reopens if it comes back. A board fetched by anyone in the last 10 minutes is reused
+rather than fetched again. Posting dates come from the source (`verified`); none are
+inferred from when we first saw a job. Descriptions are stored as plain text.
+The SimplifyJobs repo publishes no license file; we read its public data for personal job
+searching and link back to the original postings.
+
 ### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
 On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
 DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.

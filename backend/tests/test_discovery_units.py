@@ -1,0 +1,159 @@
+import asyncio
+
+import httpx
+import pytest
+
+from app.services.discovery.base import EmploymentType, PostedDateConfidence
+from app.services.discovery.schemas import SourceKind
+from app.services.discovery.service import DiscoveryError, parse_identifier
+from app.services.discovery.sources.ashby import AshbyAdapter
+from app.services.discovery.sources.common import (
+    SourceError,
+    fetch_json,
+    guess_employment_type,
+    html_to_text,
+)
+from app.services.discovery.sources.greenhouse import GreenhouseAdapter
+from app.services.discovery.sources.lever import LeverAdapter
+from app.services.discovery.sources.simplify import SimplifyAdapter
+from tests.discovery_fixtures import FakeBoards
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+# ---- identifiers ----
+
+
+@pytest.mark.parametrize(
+    ("kind", "raw", "expected"),
+    [
+        ("greenhouse", "ExampleCorp", "examplecorp"),
+        ("greenhouse", "https://job-boards.greenhouse.io/examplecorp/jobs/123", "examplecorp"),
+        ("greenhouse", "boards.greenhouse.io/examplecorp", "examplecorp"),
+        (
+            "greenhouse",
+            "https://boards.greenhouse.io/embed/job_board?for=examplecorp",
+            "examplecorp",
+        ),
+        ("lever", "https://jobs.lever.co/examplecorp/abc-123", "examplecorp"),
+        ("ashby", "https://jobs.ashbyhq.com/Example.Corp", "Example.Corp"),
+        (
+            "simplify",
+            "https://github.com/SimplifyJobs/Summer2027-Internships",
+            "Summer2027-Internships",
+        ),
+        ("simplify", "Summer2027-Internships", "Summer2027-Internships"),
+    ],
+)
+def test_parse_identifier_accepts_board_urls_and_names(kind, raw, expected):
+    assert parse_identifier(SourceKind(kind), raw) == expected
+
+
+@pytest.mark.parametrize(
+    ("kind", "raw"),
+    [
+        ("greenhouse", "https://evil.example.com/examplecorp"),
+        ("greenhouse", "https://job-boards.greenhouse.io.evil.com/examplecorp"),
+        ("lever", "https://jobs.lever.co@169.254.169.254/x"),  # userinfo trick: host is the IP
+        ("lever", "file:///etc/passwd"),
+        ("lever", "../admin"),
+        ("lever", "a/b"),
+        ("lever", "name?x=1"),
+        ("ashby", ".."),
+        ("ashby", "https://jobs.ashbyhq.com/"),
+        ("simplify", "https://github.com/someoneelse/Summer2027-Internships"),
+        ("simplify", "Summer2027_Internships/../x"),
+    ],
+)
+def test_parse_identifier_rejects_other_hosts_and_unsafe_names(kind, raw):
+    with pytest.raises(DiscoveryError):
+        parse_identifier(SourceKind(kind), raw)
+
+
+# ---- helpers ----
+
+
+def test_html_to_text_strips_markup_and_scripts():
+    text = html_to_text(
+        "<h2>Role</h2><p>Build &amp; ship</p><ul><li>One</li></ul>"
+        "<script>alert(1)</script><style>p{}</style>"
+    )
+    assert "<" not in text and "alert" not in text and "p{}" not in text
+    assert "Build & ship" in text and "- One" in text
+
+
+def test_guess_employment_type():
+    assert guess_employment_type("Full-time", "Engineer") == EmploymentType.FULL_TIME
+    assert guess_employment_type("Full-time", "Engineering Intern") == EmploymentType.INTERNSHIP
+    assert guess_employment_type("PartTime", "Tutor") == EmploymentType.PART_TIME
+    assert guess_employment_type(None, "Engineer") is None
+
+
+def test_fetch_json_does_not_follow_redirects():
+    transport = FakeBoards().transport()
+    with pytest.raises(SourceError, match="error \\(302\\)"):
+        run(fetch_json("https://api.lever.co/v0/postings/redirect", transport=transport))
+
+
+def test_fetch_json_maps_404_and_caps_size():
+    transport = FakeBoards().transport()
+    with pytest.raises(SourceError, match="not found"):
+        run(fetch_json("https://api.lever.co/v0/postings/missing", transport=transport))
+    big = httpx.MockTransport(lambda r: httpx.Response(200, content=b"[" + b"1," * 5000 + b"1]"))
+    with pytest.raises(SourceError, match="large"):
+        run(fetch_json("https://api.lever.co/x", transport=big, max_bytes=1000))
+
+
+def test_fetch_json_rejects_non_json():
+    bad = httpx.MockTransport(lambda r: httpx.Response(200, content=b"<html>"))
+    with pytest.raises(SourceError, match="couldn't read"):
+        run(fetch_json("https://api.lever.co/x", transport=bad))
+
+
+# ---- adapters ----
+
+
+def test_greenhouse_adapter_normalizes():
+    result = run(GreenhouseAdapter(FakeBoards().transport()).fetch_board("examplelabs"))
+    assert result.company_name == "Example Labs"
+    job = result.jobs[0]
+    assert job.source == "greenhouse" and job.board == "examplelabs" and job.source_job_id == "1"
+    assert job.posted_date_confidence == PostedDateConfidence.VERIFIED
+    assert job.employment_type == EmploymentType.INTERNSHIP
+    assert "Build & ship things." in job.description
+    assert "<" not in job.description and "alert" not in job.description
+
+
+def test_lever_adapter_normalizes():
+    result = run(LeverAdapter(FakeBoards().transport()).fetch_board("examplelabs"))
+    intern, analyst = result.jobs
+    assert intern.employment_type == EmploymentType.INTERNSHIP
+    assert intern.posted_date_confidence == PostedDateConfidence.VERIFIED
+    assert "Requirements" in intern.description and "- SQL" in intern.description
+    assert intern.salary_text == "USD 30 to 45 per hour wage"
+    assert str(intern.application_url).endswith("/apply")
+    assert analyst.remote is True and analyst.employment_type == EmploymentType.FULL_TIME
+
+
+def test_ashby_adapter_skips_unlisted_jobs():
+    result = run(AshbyAdapter(FakeBoards().transport()).fetch_board("examplelabs"))
+    assert [j.source_job_id for j in result.jobs] == ["c1"]
+    job = result.jobs[0]
+    assert job.remote is True and job.salary_text == "$150K - $180K"
+    assert job.employment_type == EmploymentType.FULL_TIME
+
+
+def test_simplify_adapter_keeps_active_recent_listings():
+    result = run(SimplifyAdapter(FakeBoards().transport()).fetch_board("Summer2027-Internships"))
+    assert sorted(j.source_job_id for j in result.jobs) == ["s-1", "s-4"]
+    data = next(j for j in result.jobs if j.source_job_id == "s-4")
+    assert data.location == "Remote in USA; Boston, MA" and data.remote is True
+    assert all(j.employment_type == EmploymentType.INTERNSHIP for j in result.jobs)
+
+
+def test_adapter_rejects_unexpected_shape():
+    odd = httpx.MockTransport(lambda r: httpx.Response(200, json={"unexpected": True}))
+    with pytest.raises(SourceError):
+        run(LeverAdapter(odd).fetch_board("examplelabs"))

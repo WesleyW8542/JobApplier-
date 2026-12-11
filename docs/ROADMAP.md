@@ -12,7 +12,7 @@ dry-run automation exists and **before** autonomous submission is enabled (M17).
 | 3 | Documents ✅ | Upload with validation, pypdf/python-docx parsing (D14), extraction review UI | `feat: add resume and transcript parsing` |
 | 4 | Knowledge base ✅ | Markdown CRUD, Obsidian import, keyword retrieval, answer library | `feat: implement markdown knowledge retrieval` |
 | 5 | AI providers ✅ | Router, fallback, budgets; Claude Code, Codex, OpenAI, Anthropic, Gemini adapters; settings page | `feat: add interchangeable AI provider architecture` (+ one per provider) |
-| 6 | Job discovery | Greenhouse/Lever/Ashby/GitHub-list adapters, normalization, dedup, Jobs page | `feat: integrate job discovery adapters` |
+| 6 | Job discovery ✅ | Greenhouse/Lever/Ashby/GitHub-list adapters, normalization, dedup, Jobs page | `feat: integrate job discovery adapters` |
 | 7 | Job matching | Deterministic eligibility, AI scoring, explanations, thresholds | `feat: implement intelligent job matching` |
 | 8 | Application automation | Playwright, local mock ATS sites, field mapping, uploads, multi-step, dry run | `feat: implement browser application automation` |
 | 9 | Answers & clarifications | Grounded generation + validation, clarification inbox, resume flow | `feat: add clarification and application resumption` |

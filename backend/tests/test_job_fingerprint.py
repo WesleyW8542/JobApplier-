@@ -24,6 +24,7 @@ def test_different_locations_do_not_match():
 def test_posted_date_defaults_to_unknown():
     job = NormalizedJob(
         source="test",
+        board="test",
         source_job_id="1",
         company="Example Corp",
         title="Software Engineer Intern",

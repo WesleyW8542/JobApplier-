@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## 0.6.0 — Milestone 6: Job discovery
+### Added
+- Follow public job boards: Greenhouse, Lever and Ashby company boards, and SimplifyJobs
+  internship lists on GitHub. Add by careers-page link or board name; check one or all now.
+- Shared, deduplicated job store: the same posting from several boards is one job; jobs no
+  longer listed are marked closed and reopen if they return.
+- Job Discovery page: search, posted-within, job type, remote, verified-date and
+  preference filters; honest posting-date labels; detail drawer with plain-text description
+  and links to the original posting.
+- Simple job preferences (title keywords, exclusions, locations, remote, types, max age).
+### Security
+- Only fixed, documented public API hosts are contacted; no user-supplied URL is fetched,
+  no redirects are followed, responses are size-capped; job text is never rendered as HTML.
+
 ## 0.5.0 — Milestone 5: AI providers
 ### Added
 - Interchangeable AI providers behind one contract: Claude Code and Codex CLIs (your own plan),
