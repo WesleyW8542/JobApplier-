@@ -3,20 +3,41 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import { SOURCE_INFO, type FetchResult, type JobSource, type SourceKind } from "@/lib/jobs";
+import { SOURCE_INFO, type FetchResult, type InternshipTrack, type JobSource, type SourceKind } from "@/lib/jobs";
 
 const TECH_BOARDS = [
   { company: "Anthropic", kind: "greenhouse", identifier: "anthropic" },
+  { company: "Astranis", kind: "greenhouse", identifier: "astranis" },
   { company: "Cloudflare", kind: "greenhouse", identifier: "cloudflare" },
   { company: "Figma", kind: "greenhouse", identifier: "figma" },
+  { company: "IMC Trading", kind: "greenhouse", identifier: "imc" },
   { company: "Notion", kind: "ashby", identifier: "notion" },
+  { company: "Nuro", kind: "greenhouse", identifier: "nuro" },
   { company: "OpenAI", kind: "ashby", identifier: "openai" },
   { company: "Ramp", kind: "ashby", identifier: "ramp" },
   { company: "Stripe", kind: "greenhouse", identifier: "stripe" },
   { company: "Vercel", kind: "ashby", identifier: "vercel" },
 ] as const satisfies readonly { company: string; kind: SourceKind; identifier: string }[];
 
-export function SourcesPanel({ version, onChanged }: { version: number; onChanged: () => void }) {
+const INTERNSHIP_FEEDS: {
+  company: string;
+  kind: SourceKind;
+  identifier: string;
+  tracks: InternshipTrack[];
+}[] = [
+  { company: "Simplify / Pitt CSC", kind: "simplify", identifier: "Summer2027-Internships", tracks: [] },
+  { company: "Jobright Software Engineering", kind: "jobright", identifier: "2026-Software-Engineer-Internship", tracks: ["software"] },
+  { company: "Jobright Data Analysis", kind: "jobright", identifier: "2026-Data-Analysis-Internship", tracks: ["data"] },
+  { company: "Jobright Product Management", kind: "jobright", identifier: "2026-Product-Management-Internship", tracks: ["product"] },
+  { company: "Jobright Engineering", kind: "jobright", identifier: "2026-Engineer-Internship", tracks: ["hardware", "security"] },
+  { company: "Internship Radar", kind: "radar", identifier: "internship-radar", tracks: ["software", "data", "hardware", "security", "product"] },
+];
+
+export function SourcesPanel({ track, version, onChanged }: {
+  track: InternshipTrack | "";
+  version: number;
+  onChanged: () => void;
+}) {
   const [boardSearch, setBoardSearch] = useState("");
   const [sources, setSources] = useState<JobSource[] | null>(null);
   const [kind, setKind] = useState<SourceKind>("greenhouse");
@@ -94,8 +115,36 @@ export function SourcesPanel({ version, onChanged }: { version: number; onChange
     board.company.toLowerCase().includes(boardSearch.trim().toLowerCase()),
   );
 
+  const trackers = INTERNSHIP_FEEDS.filter((feed) =>
+    !track || track === "all" || !feed.tracks.length || feed.tracks.includes(track),
+  );
+
+  function sourceRow(board: { company: string; kind: SourceKind; identifier: string }) {
+    const followed = sources?.some((source) =>
+      source.kind === board.kind && source.identifier === board.identifier
+    );
+    return (
+      <li key={board.company} className="flex items-center justify-between gap-3 py-2 text-sm">
+        <span>{board.company} <span className="text-xs text-slate-500">· {SOURCE_INFO[board.kind].label}</span></span>
+        <button
+          type="button"
+          aria-label={followed ? `Following ${board.company}` : `Follow ${board.company}`}
+          disabled={!sources || followed || busy !== null}
+          onClick={() => follow(board.kind, board.identifier)}
+          className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50 disabled:opacity-50"
+        >
+          {followed ? "Following" : "Follow"}
+        </button>
+      </li>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+        <h2 className="text-sm font-semibold text-slate-800">GitHub internship trackers</h2>
+        <ul className="divide-y divide-slate-100">{trackers.map(sourceRow)}</ul>
+      </section>
       <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-800">Find tech company boards</h2>
         <input
@@ -109,32 +158,13 @@ export function SourcesPanel({ version, onChanged }: { version: number; onChange
           <p className="text-sm text-slate-600">No match in this directory. Add a supported board below.</p>
         )}
         <ul className="divide-y divide-slate-100">
-          {boards.map((board) => {
-            const followed = sources?.some((source) =>
-              source.kind === board.kind && source.identifier === board.identifier
-            );
-            return (
-              <li key={board.company} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span>{board.company} <span className="text-xs text-slate-500">· {SOURCE_INFO[board.kind].label}</span></span>
-                <button
-                  type="button"
-                  aria-label={followed ? `Following ${board.company}` : `Follow ${board.company}`}
-                  disabled={!sources || followed || busy !== null}
-                  onClick={() => follow(board.kind, board.identifier)}
-                  className="rounded-md border border-slate-300 px-3 py-1 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  {followed ? "Following" : "Follow"}
-                </button>
-              </li>
-            );
-          })}
+          {boards.map(sourceRow)}
         </ul>
       </section>
       <form onSubmit={add} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="text-sm font-semibold text-slate-800">Follow a job board</h2>
         <p className="text-sm text-slate-600">
-          Jobs come only from public job-board APIs that companies publish for this purpose. Paste a careers page link or
-          the board name.
+          Paste a supported company careers link, board name, or tracker repository URL.
         </p>
         <div className="flex flex-col gap-2 sm:flex-row">
           <select

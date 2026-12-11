@@ -31,6 +31,7 @@ class Job(UUIDPrimaryKey, Base):
     location: Mapped[str | None] = mapped_column(String(500))
     remote: Mapped[bool | None] = mapped_column(Boolean)
     employment_type: Mapped[str | None] = mapped_column(String(30))
+    internship_track: Mapped[str | None] = mapped_column(String(16))
     description: Mapped[str] = mapped_column(Text, default="")  # plain text, never HTML
     application_url: Mapped[str] = mapped_column(String(2000))
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

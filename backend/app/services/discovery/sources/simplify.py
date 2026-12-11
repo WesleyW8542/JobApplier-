@@ -15,6 +15,7 @@ from app.services.discovery.base import (
     NormalizedJob,
     PostedDateConfidence,
 )
+from app.services.discovery.internships import tracker_category
 from app.services.discovery.sources.common import SourceError, clean, fetch_json, from_epoch
 
 RAW = "https://raw.githubusercontent.com/SimplifyJobs/{repo}/dev/.github/scripts/listings.json"
@@ -59,11 +60,12 @@ class SimplifyAdapter(JobSourceAdapter):
                     location=location,
                     remote=True if location and "remote" in location.lower() else None,
                     employment_type=EmploymentType.INTERNSHIP,
+                    internship_track=tracker_category(raw.get("category")),
                     description="",
                     application_url=url,
                     posted_at=posted,
-                    # The list states when each listing was added; good enough to call verified.
-                    posted_date_confidence=PostedDateConfidence.VERIFIED,
+                    # The tracker date has not been verified against the employer board.
+                    posted_date_confidence=PostedDateConfidence.INFERRED,
                     discovered_at=now,
                 )
             )

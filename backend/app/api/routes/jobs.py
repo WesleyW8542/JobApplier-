@@ -9,6 +9,7 @@ from app.models.automation import AutomationSettings
 from app.models.jobs import Job, JobSource
 from app.services.discovery import service as discovery
 from app.services.discovery.base import EmploymentType
+from app.services.discovery.internships import InternshipTrack
 from app.services.discovery.schemas import (
     FetchResult,
     JobDetail,
@@ -54,6 +55,8 @@ def list_my_jobs(
     db: DbDep,
     q: Annotated[str | None, Query(max_length=200)] = None,
     days: Annotated[int | None, Query(ge=1, le=365)] = None,
+    first_seen_days: Annotated[int | None, Query(ge=1, le=365)] = None,
+    internship_track: InternshipTrack | None = None,
     remote: bool = False,
     employment_type: EmploymentType | None = None,
     verified_only: bool = False,
@@ -69,6 +72,8 @@ def list_my_jobs(
     filters = discovery.JobFilters(
         q=q.strip() if q and q.strip() else None,
         days=days,
+        first_seen_days=first_seen_days,
+        internship_track=internship_track,
         remote=remote,
         employment_type=employment_type.value if employment_type else None,
         verified_only=verified_only,

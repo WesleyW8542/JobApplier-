@@ -4,6 +4,18 @@
 implemented; the 16–17 batch is awaiting owner review.
 **Next:** see "Beyond the roadmap" in HANDOFF.md.
 
+## Internship tracker discovery
+
+- Jobs filters internships by track using feed categories and role titles. Sources recommends
+  relevant GitHub feeds from Simplify / Pitt CSC, Jobright, and Internship Radar.
+- Internship Radar imports open internships sourced from employer boards. The direct-board
+  directory also includes Astranis, IMC Trading, and Nuro.
+- The internship feed defaults to the past 24 hours by first discovery. Verified publication
+  dates are separately filterable for sources that publish them.
+- Public feeds can delay publication and omit roles. The first discovery time reflects when
+  JobApplier imported the listing.
+
+
 ## Live job discovery
 
 - Verified eight public Greenhouse and Ashby boards and added a searchable follow directory.

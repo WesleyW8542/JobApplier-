@@ -1,11 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import func, select, update
 
 from app.models.jobs import Job, JobSource
-from tests.conftest import ORIGIN, register
-from tests.discovery_fixtures import FakeBoards
+from app.services.discovery.sources.radar import RAW as RADAR_FEED
+from tests.conftest import ORIGIN, make_client, register
+from tests.discovery_fixtures import FakeBoards, iso
 
 H = {"Origin": ORIGIN}
 
@@ -35,6 +37,67 @@ def expire_cooldown(app) -> None:
             update(JobSource).values(last_fetched_at=JobSource.last_fetched_at - timedelta(hours=1))
         )
         db.commit()
+
+
+def test_internship_track_combines_tracker_and_direct_board(client, app, boards):
+    direct = boards.transport()
+    radar = {
+        "identity": "synthetic:intern-1",
+        "company": "Example Robotics",
+        "title": "Platform Intern",
+        "category": "software",
+        "url": "https://careers.example.org/intern-1",
+        "is_first_party": True,
+        "level": "intern",
+        "status": "open",
+        "posted": {"value": iso(0.5)},
+    }
+
+    def respond(request):
+        if str(request.url) != RADAR_FEED:
+            return direct.handle_request(request)
+        return httpx.Response(
+            200,
+            json={
+                "listings": [
+                    radar,
+                    dict(
+                        radar, identity="community", is_first_party=False, title="Community Intern"
+                    ),
+                    dict(radar, identity="closed", status="closed", title="Closed Intern"),
+                    dict(radar, identity="grad", level="new_grad", title="Graduate Engineer"),
+                    dict(radar, identity="invalid", url="https://user@careers.example.org/intern"),
+                ]
+            },
+        )
+
+    app.state.discovery_transport = httpx.MockTransport(respond)
+    register(client, "alice@example.com")
+    assert (
+        fetch(client, add(client, "radar", "https://github.com/IS-tib/internship-radar")["id"])[
+            "new_jobs"
+        ]
+        == 1
+    )
+    fetch(client, add(client, "greenhouse")["id"])
+
+    response = client.get("/api/jobs?internship_track=software&first_seen_days=1")
+    assert response.status_code == 200
+    jobs = {job["title"]: job for job in response.json()["items"]}
+    assert set(jobs) == {
+        "Platform Intern",
+        "Software Engineer Intern",
+        "Software Engineer Intern 2",
+    }
+    assert jobs["Platform Intern"]["posted_date_confidence"] == "inferred"
+    assert client.get("/api/jobs?internship_track=data&first_seen_days=1").json()["total"] == 0
+    verified = client.get("/api/jobs?internship_track=software&verified_only=true").json()
+    assert verified["total"] == 2
+
+    with make_client(app) as bob:
+        register(bob, "bob@example.com")
+        assert bob.get("/api/jobs?internship_track=software&first_seen_days=1").json()["total"] == 0
+        assert bob.get("/api/jobs/sources").json() == []
 
 
 def test_jobs_require_login(client):

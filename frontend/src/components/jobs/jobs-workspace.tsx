@@ -7,7 +7,7 @@ import { PreferencesPanel } from "@/components/jobs/preferences-panel";
 import { SourcesPanel } from "@/components/jobs/sources-panel";
 
 import { api } from "@/lib/api";
-import type { FetchResult } from "@/lib/jobs";
+import { INTERNSHIP_TRACKS, type FetchResult, type InternshipTrack } from "@/lib/jobs";
 
 type Tab = "jobs" | "sources" | "preferences";
 
@@ -19,6 +19,7 @@ const TABS: { id: Tab; label: string; icon: typeof Search }[] = [
 
 export function JobsWorkspace() {
   const [tab, setTab] = useState<Tab>("jobs");
+  const [track, setTrack] = useState<InternshipTrack | "">("");
   // Bumped whenever sources or preferences change so the job list reloads.
   const [version, setVersion] = useState(0);
   const changed = useCallback(() => setVersion((v) => v + 1), []);
@@ -66,6 +67,19 @@ export function JobsWorkspace() {
 
   return (
     <div className="space-y-4">
+      <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+        Internship track
+        <select
+          value={track}
+          onChange={(event) => setTrack(event.target.value as InternshipTrack | "")}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+        >
+          <option value="">All jobs</option>
+          {Object.entries(INTERNSHIP_TRACKS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </label>
       <div role="tablist" aria-label="Job discovery sections" className="flex gap-1 border-b border-slate-200">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -90,10 +104,10 @@ export function JobsWorkspace() {
         </p>
       )}
       <div role="tabpanel" hidden={tab !== "jobs"}>
-        <JobList active={tab === "jobs"} version={version} onAddSources={() => setTab("sources")} />
+        <JobList key={track} track={track} active={tab === "jobs"} version={version} onAddSources={() => setTab("sources")} />
       </div>
       <div role="tabpanel" hidden={tab !== "sources"}>
-        <SourcesPanel version={version} onChanged={changed} />
+        <SourcesPanel track={track} version={version} onChanged={changed} />
       </div>
       <div role="tabpanel" hidden={tab !== "preferences"}>
         <PreferencesPanel onChanged={changed} />

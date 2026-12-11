@@ -12,6 +12,7 @@ import {
   SOURCE_INFO,
   TYPE_LABELS,
   type EmploymentType,
+  type InternshipTrack,
   type Job,
   type JobDetail,
   type JobPage,
@@ -46,13 +47,15 @@ const INITIAL: Filters = {
   sort: "recent",
 };
 
-function query(f: Filters, offset: number): string {
+function query(f: Filters, offset: number, track: InternshipTrack | ""): string {
   const p = new URLSearchParams({ limit: String(PAGE), offset: String(offset) });
   if (f.q.trim()) p.set("q", f.q.trim());
-  if (f.days) p.set("days", f.days);
-  if (f.type) p.set("employment_type", f.type);
+  if (f.days === "discovered") p.set("first_seen_days", "1");
+  else if (f.days) p.set("days", f.days);
+  if (track) p.set("internship_track", track);
+  else if (f.type) p.set("employment_type", f.type);
   if (f.remote) p.set("remote", "true");
-  if (f.verified) p.set("verified_only", "true");
+  if (f.verified && f.days !== "discovered") p.set("verified_only", "true");
   if (f.prefs) p.set("matches_preferences", "true");
   if (f.closed) p.set("include_closed", "true");
   if (f.recommended) p.set("recommended", "true");
@@ -61,12 +64,13 @@ function query(f: Filters, offset: number): string {
   return p.toString();
 }
 
-export function JobList({ active, version, onAddSources }: {
+export function JobList({ active, track, version, onAddSources }: {
+  track: InternshipTrack | "";
   active: boolean;
   version: number;
   onAddSources: () => void;
 }) {
-  const [filters, setFilters] = useState<Filters>(INITIAL);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...INITIAL, days: track ? "discovered" : INITIAL.days }));
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<JobPage | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -86,7 +90,7 @@ export function JobList({ active, version, onAddSources }: {
 
   const load = useCallback(async (f: Filters, off: number, signal: AbortSignal) => {
     try {
-      const result = await api<JobPage>(`/jobs?${query(f, off)}`, { signal });
+      const result = await api<JobPage>(`/jobs?${query(f, off, track)}`, { signal });
       if (!signal.aborted) {
         setPage(result);
         setLastUpdated(new Date());
@@ -95,7 +99,7 @@ export function JobList({ active, version, onAddSources }: {
     } catch (e) {
       if (!signal.aborted) setError(e instanceof Error ? e.message : "Couldn’t load jobs.");
     }
-  }, []);
+  }, [track]);
 
   useEffect(() => {
     if (!active || refreshed === 0) return;
@@ -182,17 +186,19 @@ export function JobList({ active, version, onAddSources }: {
           <select
             value={filters.days}
             onChange={(e) => set({ days: e.target.value })}
-            aria-label="Posted within"
+            aria-label="Job recency"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
             <option value="">Any posting date</option>
-            <option value="1">Past 24 hours</option>
+            <option value="1">Posted in the past 24 hours</option>
+            <option value="discovered">First seen in the past 24 hours</option>
             <option value="3">Past 3 days</option>
             <option value="7">Past week</option>
             <option value="30">Past month</option>
           </select>
           <select
-            value={filters.type}
+            disabled={Boolean(track)}
+            value={track ? "internship" : filters.type}
             onChange={(e) => set({ type: e.target.value as Filters["type"] })}
             aria-label="Job type"
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -219,11 +225,14 @@ export function JobList({ active, version, onAddSources }: {
           {check("saved", "Saved")}
           {check("prefs", "Matches my preferences")}
           {check("remote", "Remote only")}
-          {check("verified", "Verified posting date only")}
+          {filters.days !== "discovered" && check("verified", "Verified posting date only")}
           {check("closed", "Include closed")}
         </div>
       </div>
 
+      {filters.days === "discovered" && (
+        <p className="text-xs text-slate-600">First seen tracks when JobApplier found a listing. A tracker can add an older posting today.</p>
+      )}
       {lastUpdated && (
         <p className="text-xs text-slate-500">
           Refreshes every 30 seconds while open · Updated{" "}

@@ -106,6 +106,23 @@ searching and link back to the original postings.
 - **Out of scope:** jobright.ai itself (its site and app) is never fetched or scraped. The
   job link opens Jobright's page for the posting, not the employer's portal.
 
+### D37 — Internship discovery combines trackers and public employer feeds (post-M17)
+
+- Verified the public [Simplify / Pitt CSC feed](https://github.com/SimplifyJobs/Summer2027-Internships),
+  Jobright's [software](https://github.com/jobright-ai/2026-Software-Engineer-Internship),
+  [data](https://github.com/jobright-ai/2026-Data-Analysis-Internship),
+  [product](https://github.com/jobright-ai/2026-Product-Management-Internship),
+  and [engineering](https://github.com/jobright-ai/2026-Engineer-Internship) lists, and
+  [Internship Radar's JSON](https://github.com/IS-tib/internship-radar) against the app's adapters.
+- Import Internship Radar's first-party, open internships to reduce overlap with community
+  trackers. Use its fixed public GitHub feed and the existing deduplication and board checks.
+- Treat tracker dates as inferred. Existing Simplify-linked verified dates are downgraded
+  conservatively because older rows did not record date provenance. A successful direct
+  board refresh restores verification once the employer supplies a publication timestamp.
+- Use ingestion time for the first-seen filter. Feed publication and polling determine
+  availability, so the 24-hour window does not guarantee coverage.
+
+
 ### D21 — Job matching: deterministic checks, rules score, optional grounded AI — Accepted (M7)
 Matching runs in three layers. (1) Eligibility checks read the posting with conservative
 patterns (no sponsorship, U.S. citizenship, clearance, PhD, graduation years, closed listing,

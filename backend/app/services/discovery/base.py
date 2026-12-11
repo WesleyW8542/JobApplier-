@@ -14,6 +14,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field, HttpUrl
 
+from app.services.discovery.internships import InternshipTrack
+
 
 class PostedDateConfidence(StrEnum):
     VERIFIED = "verified"  # the source states the posting date explicitly
@@ -38,6 +40,7 @@ class NormalizedJob(BaseModel):
     location: str | None = None
     remote: bool | None = None
     employment_type: EmploymentType | None = None
+    internship_track: InternshipTrack | None = None
     description: str = ""
     application_url: HttpUrl
     posted_at: datetime | None = None

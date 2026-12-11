@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Recommend GitHub internship trackers by track and merge followed tracker results with
+  direct employer boards in Jobs. Add Astranis, IMC Trading, and Nuro to the board directory.
+- Show internships first seen in the past 24 hours and keep employer-verified publication
+  dates available as a separate filter.
+
 - Find and follow eight verified tech-company boards from a searchable directory.
 - Open Jobs to a list of verified postings from the last 24 hours, newest first. The
   visible list refreshes every 30 seconds and the page periodically checks due boards.

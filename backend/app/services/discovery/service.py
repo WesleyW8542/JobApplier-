@@ -21,12 +21,14 @@ from app.models.jobs import Job, JobPreferences, JobSource, JobSourceRef
 from app.models.matching import JobMatch
 from app.services.discovery import places
 from app.services.discovery.base import JobSourceAdapter, NormalizedJob
+from app.services.discovery.internships import TITLE_PATTERNS, InternshipTrack
 from app.services.discovery.schemas import PreferencesIO, SourceKind
 from app.services.discovery.sources.ashby import AshbyAdapter
 from app.services.discovery.sources.common import SourceError
 from app.services.discovery.sources.greenhouse import GreenhouseAdapter
 from app.services.discovery.sources.jobright import JobrightAdapter
 from app.services.discovery.sources.lever import LeverAdapter
+from app.services.discovery.sources.radar import InternshipRadarAdapter
 from app.services.discovery.sources.simplify import SimplifyAdapter
 
 log = logging.getLogger(__name__)
@@ -41,6 +43,7 @@ ADAPTERS: dict[str, type[JobSourceAdapter]] = {
     "ashby": AshbyAdapter,
     "simplify": SimplifyAdapter,
     "jobright": JobrightAdapter,
+    "radar": InternshipRadarAdapter,
 }
 
 # Board names are path segments on a fixed host: no slashes, no query, can't start with a dot.
@@ -52,15 +55,17 @@ _HOSTS = {
     "ashby": {"jobs.ashbyhq.com"},
     "simplify": {"github.com"},
     "jobright": {"github.com"},
+    "radar": {"github.com"},
 }
 # GitHub-hosted lists: the owner is fixed, the user picks only the repository.
-_GITHUB_OWNERS = {"simplify": "simplifyjobs", "jobright": "jobright-ai"}
+_GITHUB_OWNERS = {"simplify": "simplifyjobs", "jobright": "jobright-ai", "radar": "is-tib"}
 _EXAMPLES = {
     "greenhouse": "https://job-boards.greenhouse.io/examplecorp",
     "lever": "https://jobs.lever.co/examplecorp",
     "ashby": "https://jobs.ashbyhq.com/examplecorp",
     "simplify": "https://github.com/SimplifyJobs/Summer2027-Internships",
     "jobright": "https://github.com/jobright-ai/2026-Software-Engineer-Internship",
+    "radar": "https://github.com/IS-tib/internship-radar",
 }
 
 
@@ -88,6 +93,10 @@ def parse_identifier(kind: SourceKind | str, raw: str) -> str:
         if not segments:
             raise bad
         value = segments[0]
+    if kind == "radar":
+        if value.lower() != "internship-radar":
+            raise bad
+        return "internship-radar"
     if kind in _GITHUB_OWNERS:
         if not _REPO.fullmatch(value):
             raise bad
@@ -258,6 +267,10 @@ def _fill(job: Job, nj: NormalizedJob, now: datetime) -> None:
     job.employment_type = job.employment_type or (
         nj.employment_type.value if nj.employment_type else None
     )
+    if nj.internship_track and not job.internship_track:
+        job.internship_track = nj.internship_track.value
+    if nj.source in {"greenhouse", "ashby", "lever"}:
+        job.application_url = str(nj.application_url)[:2000]
     job.deadline = nj.deadline or job.deadline
     job.salary_text = nj.salary_text or job.salary_text
     job.last_seen_at = now
@@ -376,6 +389,8 @@ class JobFilters:
     employment_type: str | None = None
     verified_only: bool = False
     include_closed: bool = False
+    internship_track: InternshipTrack | None = None
+    first_seen_days: int | None = None
     matches_preferences: bool = False
     recommended: bool = False  # score >= min_score and not ineligible
     saved_only: bool = False
@@ -429,6 +444,18 @@ def list_jobs(
         clauses.append(Job.employment_type == f.employment_type)
     if f.verified_only:
         clauses.append(Job.posted_date_confidence == "verified")
+    if f.first_seen_days:
+        clauses.append(Job.first_seen_at.between(now - timedelta(days=f.first_seen_days), now))
+    if f.internship_track is not None:
+        clauses.append(Job.employment_type == "internship")
+        if f.internship_track != InternshipTrack.all:
+            pattern = TITLE_PATTERNS[f.internship_track]
+            clauses.append(
+                or_(
+                    Job.internship_track == f.internship_track.value,
+                    Job.title.op("~*")(pattern),
+                )
+            )
     prefs = get_preferences(db, user_id)
     if f.matches_preferences and prefs is not None:
         clauses.extend(preference_clauses(prefs, now))
@@ -446,6 +473,8 @@ def list_jobs(
     )
     total = db.scalar(select(func.count()).select_from(joined.where(where).subquery())) or 0
     recent = (Job.posted_at.desc().nulls_last(), Job.first_seen_at.desc(), Job.id)
+    if f.first_seen_days:
+        recent = (Job.first_seen_at.desc(), Job.id)
     order = (JobMatch.score.desc().nulls_last(), *recent) if f.sort == "score" else recent
     rows = db.execute(joined.where(where).order_by(*order).limit(f.limit).offset(f.offset))
     return [(job, match) for job, match in rows], total

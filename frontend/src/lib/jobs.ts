@@ -1,6 +1,17 @@
 /** Mirrors backend/app/services/discovery/schemas.py. */
 
-export type SourceKind = "greenhouse" | "lever" | "ashby" | "simplify" | "jobright";
+export type SourceKind = "greenhouse" | "lever" | "ashby" | "simplify" | "jobright" | "radar";
+export const INTERNSHIP_TRACKS = {
+  all: "All internships",
+  software: "Software engineering",
+  data: "Data, AI and ML",
+  product: "Product and design",
+  hardware: "Hardware and engineering",
+  security: "Security",
+  quant: "Quant and trading",
+} as const;
+export type InternshipTrack = keyof typeof INTERNSHIP_TRACKS;
+
 export type EmploymentType = "internship" | "full_time" | "part_time" | "contract" | "temporary";
 
 export type JobSource = {
@@ -80,6 +91,11 @@ export const SOURCE_INFO: Record<SourceKind, { label: string; placeholder: strin
     placeholder: "Summer2027-Internships",
     help: "A public SimplifyJobs internship list on GitHub, e.g. Summer2027-Internships.",
   },
+  radar: {
+    label: "Internship Radar",
+    placeholder: "https://github.com/IS-tib/internship-radar",
+    help: "Internships sourced from employer boards in Internship Radar’s public GitHub feed.",
+  },
   jobright: {
     label: "Jobright list",
     placeholder: "2026-Software-Engineer-Internship",
@@ -102,7 +118,7 @@ export function postedLabel(job: Pick<Job, "posted_at" | "posted_date_confidence
   if (!job.posted_at || job.posted_date_confidence === "unknown") return "Posting date unknown";
   const days = Math.floor((Date.now() - new Date(job.posted_at).getTime()) / DAY);
   const when = days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
-  return job.posted_date_confidence === "verified" ? `Posted ${when}` : `Posted about ${when} (estimated)`;
+  return job.posted_date_confidence === "verified" ? `Posted ${when}` : `Source date: ${when} (unverified)`;
 }
 
 /** Only http(s) links are rendered, whatever a job board returns. */
