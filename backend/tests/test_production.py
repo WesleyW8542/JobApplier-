@@ -1,16 +1,17 @@
-"""Milestone 17: operating modes and practice submission, plus platform-wide security checks."""
+"""Milestone 17: operating modes and submission (to local copies of employer forms), plus
+platform-wide security checks."""
 
 import re
 import uuid
 
+import httpx
 import pytest
-from playwright.sync_api import FilePayload
 from sqlalchemy import select
 
 from app.core.config import OperatingMode
 from app.models.application import Application, ApplicationEvent
-from app.services.applications import browser
-from app.services.applications.preview import PREVIEW_HTML, practice_submission
+from app.services.applications import service as applications
+from app.services.automation import service as automation
 from app.services.reports import content as report_content
 from app.worker import run_pending
 from tests.conftest import register
@@ -20,6 +21,11 @@ from tests.test_automation import ctx_for
 from tests.test_jobs_api import H
 from tests.test_matches_api import handler as boards_handler
 from tests.test_matches_api import setup_user
+from tests.test_profile import FULL_PROFILE
+
+# The local Greenhouse copy asks for a country, which a US location answers.
+PROFILE = {**FULL_PROFILE, "location": "Springfield, IL"}
+AGE = "Are you at least 18 years old?"
 
 
 def upload_resume(client) -> None:
@@ -32,14 +38,24 @@ def upload_resume(client) -> None:
     assert res.status_code == 201, res.text
 
 
+def ready_profile(client, app, *, remember_age: bool = False) -> dict[str, str]:
+    """A user with a full profile and a résumé, following the example board. Returns the
+    job ids by title. ``remember_age`` saves a reusable answer to the copy's age question."""
+    app.state.discovery_transport = httpx.MockTransport(boards_handler)
+    ids = setup_user(client, profile=PROFILE)
+    upload_resume(client)
+    if remember_age:
+        res = client.post(
+            "/api/answers", json={"question": AGE, "answer": "Yes", "category": "other"}, headers=H
+        )
+        assert res.status_code == 201, res.text
+    return ids
+
+
 @pytest.fixture
 def ready(client, app):
     """A user with a full profile, a résumé and a draft whose preview is ready."""
-    import httpx
-
-    app.state.discovery_transport = httpx.MockTransport(boards_handler)
-    ids = setup_user(client)
-    upload_resume(client)
+    ids = ready_profile(client, app, remember_age=True)
     draft = client.post(
         f"/api/applications/by-job/{ids['Software Engineer Intern']}", headers=H
     ).json()
@@ -83,7 +99,28 @@ def test_mode_changes_need_a_recent_password_and_respect_the_server_ceiling(clie
     assert client.post("/api/automation/pause", headers=H).status_code == 200  # never gated
 
 
-def test_review_mode_submits_to_the_practice_portal_exactly_once(client, app, ready):
+def test_review_alert_shows_only_the_users_clean_ready_preview(client, app, ready):
+    application_id = ready["application"]["id"]
+    assert client.get("/api/automation/status").json()["review_application_id"] is None
+    assert set_mode(client, "review").status_code == 200
+    assert client.get("/api/automation/status").json()["review_application_id"] == application_id
+
+    from tests.conftest import make_client
+
+    with make_client(app) as other:
+        register(other, "other-review@example.org")
+        assert set_mode(other, "review").status_code == 200
+        assert other.get("/api/automation/status").json()["review_application_id"] is None
+
+    with app.state.sessionmaker() as db:
+        application = db.get(Application, uuid.UUID(application_id))
+        application.missing_fields = ["Portfolio URL"]
+        db.commit()
+
+    assert client.get("/api/automation/status").json()["review_application_id"] is None
+
+
+def test_review_mode_submits_to_the_practice_copy_exactly_once(client, app, ready):
     path = f"/api/applications/{ready['application']['id']}/submit"
     body = {"request_id": str(uuid.uuid4()), "confirm": True}
 
@@ -100,9 +137,11 @@ def test_review_mode_submits_to_the_practice_portal_exactly_once(client, app, re
     paused = client.post(path, json=body, headers=H)
     assert paused.status_code == 409 and "paused" in paused.json()["detail"]
     assert client.post("/api/automation/resume", headers=H).is_success
-    done = client.post(path, json=body, headers=H)
-    assert done.status_code == 200, done.text
-    result = done.json()
+    queued = client.post(path, json=body, headers=H)
+    assert queued.status_code == 200, queued.text
+    assert queued.json()["status"] == "submitting"
+    run_pending(ctx_for(app), app.state.sessionmaker)
+    result = client.get(path.removesuffix("/submit")).json()
     assert result["status"] == "submitted" and result["submission_target"] == "practice"
     assert result["submitted_by"] == "user" and result["confirmation_ref"].startswith("PRACTICE-")
 
@@ -120,6 +159,8 @@ def test_review_mode_submits_to_the_practice_portal_exactly_once(client, app, re
     assert client.post(path, json=body, headers=H).json() == result  # replay
     again = client.post(path, json={**body, "request_id": str(uuid.uuid4())}, headers=H).json()
     assert again["confirmation_ref"] == result["confirmation_ref"]  # never a second submission
+    run_pending(ctx_for(app), app.state.sessionmaker)  # nothing new to run
+    assert client.get(path.removesuffix("/submit")).json() == result
     assert [e["status"] for e in result["events"]].count("submitted") == 1
     assert client.get("/api/automation/status").json()["submissions_today"] == 1
 
@@ -128,8 +169,6 @@ def test_review_mode_submits_to_the_practice_portal_exactly_once(client, app, re
 
 
 def test_unready_applications_are_not_submitted(client, app):
-    import httpx
-
     app.state.discovery_transport = httpx.MockTransport(boards_handler)
     ids = setup_user(client)
     set_mode(client, "review")
@@ -150,27 +189,8 @@ def test_unready_applications_are_not_submitted(client, app):
     assert other.status_code == 404
 
 
-def test_practice_form_refuses_incomplete_submissions():
-    resume = FilePayload(name="r.pdf", mimeType="application/pdf", buffer=b"%PDF-1.4")
-    with pytest.raises(browser.PreviewError, match="missing"):
-        browser.run_submission({"email": "a@example.com"}, resume, confirmation="PRACTICE-1A")
-    ok = browser.run_submission(
-        {"full_name": "Ada", "email": "a@example.com"}, resume, confirmation="PRACTICE-2B"
-    )
-    assert ok.screenshot.startswith(b"\x89PNG") and ok.missing_fields == []
-    with pytest.raises(ValueError):
-        practice_submission("<form></form>", "PRACTICE-3C")
-    with pytest.raises(ValueError):
-        practice_submission(PREVIEW_HTML, "<script>")
-    assert "disabled>Submit" in PREVIEW_HTML  # the dry-run form still can't submit
-
-
 def test_autonomous_mode_submits_eligible_drafts_within_the_limit(client, app):
-    import httpx
-
-    app.state.discovery_transport = httpx.MockTransport(boards_handler)
-    setup_user(client)
-    upload_resume(client)
+    ready_profile(client, app, remember_age=True)
     client.put("/api/jobs/preferences", json={"min_score": 0}, headers=H)
     app.state.settings.max_operating_mode = OperatingMode.AUTONOMOUS
     set_mode(client, "autonomous", acknowledge_autonomous=True)
@@ -184,7 +204,8 @@ def test_autonomous_mode_submits_eligible_drafts_within_the_limit(client, app):
             "submissions_daily_limit": 1,
         },
     )
-    client.post("/api/automation/run-now", headers=H)
+    with app.state.sessionmaker() as db:
+        assert automation.tick(db) == 1
 
     ctx = ctx_for(app, max_operating_mode=OperatingMode.AUTONOMOUS)
     run_pending(ctx, app.state.sessionmaker)
@@ -208,12 +229,35 @@ def test_autonomous_mode_submits_eligible_drafts_within_the_limit(client, app):
     assert data["applications"]["submitted"] == 1
 
 
-def test_review_mode_automation_never_submits(client, app):
-    import httpx
+def test_queued_autonomous_submission_returns_to_review_after_mode_change(client, app, ready):
+    application_id = uuid.UUID(ready["application"]["id"])
+    app.state.settings.max_operating_mode = OperatingMode.AUTONOMOUS
+    assert set_mode(client, "autonomous", acknowledge_autonomous=True).status_code == 200
+    assert (
+        client.put(
+            "/api/automation/settings",
+            headers=H,
+            json={"enabled": True, "prepare_drafts": True},
+        ).status_code
+        == 200
+    )
 
-    app.state.discovery_transport = httpx.MockTransport(boards_handler)
-    setup_user(client)
-    upload_resume(client)
+    with app.state.sessionmaker() as db:
+        application = db.get(Application, application_id)
+        _, queued = applications.request_submit(
+            db, application.user_id, application_id, uuid.uuid4(), by="automation"
+        )
+        assert queued
+
+    assert set_mode(client, "review").status_code == 200
+    run_pending(ctx_for(app, max_operating_mode=OperatingMode.AUTONOMOUS), app.state.sessionmaker)
+    detail = client.get(f"/api/applications/{application_id}").json()
+    assert detail["status"] == "preview_ready"
+    assert detail["submitted_at"] is None
+
+
+def test_review_mode_automation_never_submits(client, app):
+    ready_profile(client, app, remember_age=True)
     client.put("/api/jobs/preferences", json={"min_score": 0}, headers=H)
     set_mode(client, "review")
     client.put(

@@ -11,6 +11,7 @@ type AutomationSettings = {
   auto_ai_score: boolean;
   ai_daily_limit: number;
   prepare_drafts: boolean;
+  application_instructions?: string[];
   drafts_daily_limit: number;
   submissions_daily_limit: number;
   operating_mode: Mode;
@@ -39,7 +40,7 @@ const MODES: { value: Mode; label: string; text: string }[] = [
 ];
 const RANK: Record<Mode, number> = { dry_run: 0, review: 1, autonomous: 2 };
 
-function ModeSection({ status, onChanged }: { status: AutomationStatus; onChanged: () => void }) {
+function ModeSection({ status, onSaved }: { status: AutomationStatus; onSaved: () => void }) {
   const { withReauth, dialog } = useReauth();
   const [choice, setChoice] = useState<Mode>(status.settings.operating_mode);
   const [ack, setAck] = useState(false);
@@ -54,9 +55,8 @@ function ModeSection({ status, onChanged }: { status: AutomationStatus; onChange
       await withReauth(() =>
         api("/automation/mode", { method: "PUT", body: JSON.stringify({ mode: choice, acknowledge_autonomous: ack }) }),
       );
-      setMessage("Mode saved.");
       window.dispatchEvent(new Event("jobapplier:mode"));
-      onChanged();
+      onSaved();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Couldn’t change the mode.");
     } finally {
@@ -65,40 +65,42 @@ function ModeSection({ status, onChanged }: { status: AutomationStatus; onChange
   }
 
   return (
-    <form onSubmit={save} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="font-semibold text-slate-900">Operating mode</h2>
-      <fieldset className="space-y-2">
-        <legend className="sr-only">Operating mode</legend>
-        {MODES.map((m) => {
-          const allowed = RANK[m.value] <= RANK[status.max_operating_mode];
-          return (
-            <label key={m.value} className={`flex gap-2 text-sm ${allowed ? "text-slate-900" : "text-slate-400"}`}>
-              <input type="radio" name="mode" value={m.value} checked={choice === m.value} disabled={!allowed}
-                onChange={() => setChoice(m.value)} />
-              <span><span className="font-medium">{m.label}</span> — {m.text}
-                {!allowed && " (not allowed on this server)"}</span>
-            </label>
-          );
-        })}
-      </fieldset>
-      {choice === "autonomous" && (
-        <label className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-          I understand drafts will be submitted without asking me each time, up to my daily submission limit.
-        </label>
-      )}
-      <p className="text-xs text-slate-600">
-        Submissions go only to the local practice portal in this build. Changing the mode asks for your password.
-        {status.submissions_today > 0 && ` Submitted today: ${status.submissions_today}.`}
-      </p>
-      <div className="flex items-center gap-3">
-        <button type="submit" className={buttonStyle} disabled={busy || (choice === "autonomous" && !ack)}>
-          {busy ? "Saving…" : "Save mode"}
-        </button>
-        {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
-      </div>
+    <section>
+      <form id="operating-mode" onSubmit={save} className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+        <h2 className="font-semibold text-slate-900">Operating mode</h2>
+        <fieldset className="space-y-2" disabled={busy}>
+          <legend className="sr-only">Operating mode</legend>
+          {MODES.map((m) => {
+            const allowed = RANK[m.value] <= RANK[status.max_operating_mode];
+            return (
+              <label key={m.value} className={`flex gap-2 text-sm ${allowed ? "text-slate-900" : "text-slate-400"}`}>
+                <input type="radio" name="mode" value={m.value} checked={choice === m.value} disabled={!allowed}
+                  onChange={() => setChoice(m.value)} />
+                <span><span className="font-medium">{m.label}</span> — {m.text}
+                  {!allowed && " (not allowed on this server)"}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+        {choice === "autonomous" && (
+          <label className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+            I understand drafts will be submitted without asking me each time, up to my daily submission limit.
+          </label>
+        )}
+        <p className="text-xs text-slate-600">
+          Submissions go only to the local practice portal in this build. Changing the mode asks for your password.
+          {status.submissions_today > 0 && ` Submitted today: ${status.submissions_today}.`}
+        </p>
+        <div className="flex items-center gap-3">
+          <button type="submit" className={buttonStyle} disabled={busy || (choice === "autonomous" && !ack)}>
+            {busy ? "Saving…" : "Save mode"}
+          </button>
+          {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+        </div>
+      </form>
       {dialog}
-    </form>
+    </section>
   );
 }
 
@@ -152,7 +154,11 @@ function summary(task: TaskRun): string {
   return "";
 }
 
-function SettingsForm({ initial, onSaved }: { initial: AutomationSettings; onSaved: () => void }) {
+function SettingsForm({ initial, mode, onSaved }: {
+  initial: AutomationSettings;
+  mode: Mode;
+  onSaved: () => void;
+}) {
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -190,9 +196,23 @@ function SettingsForm({ initial, onSaved }: { initial: AutomationSettings; onSav
     <form onSubmit={save} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="font-semibold text-slate-900">Schedule and limits</h2>
       <label className="flex items-center gap-2 text-sm font-medium text-slate-900">
-        <input type="checkbox" checked={form.enabled} onChange={(e) => set("enabled", e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={form.enabled}
+          onChange={(event) => {
+            const enabled = event.target.checked;
+            setForm((previous) => ({
+              ...previous,
+              enabled,
+              prepare_drafts: previous.prepare_drafts || (enabled && mode !== "dry_run"),
+            }));
+          }}
+        />
         Run automation in the background
       </label>
+      <p className="text-xs text-slate-600">
+        Saving with automation on starts discovery on the worker&apos;s next check.
+      </p>
       <label className="block text-sm text-slate-700">
         Check followed job sources every (hours)
         <input
@@ -249,6 +269,92 @@ function SettingsForm({ initial, onSaved }: { initial: AutomationSettings; onSav
     </form>
   );
 }
+
+function StartApplying({ status, onStarted }: { status: AutomationStatus; onStarted: () => void }) {
+  const [instructions, setInstructions] = useState(
+    () => (status.settings.application_instructions ?? []).join("\n"),
+  );
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const blocked = status.settings.paused || status.globally_paused || status.operating_mode === "dry_run";
+
+  async function save(start: boolean) {
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      const body = JSON.stringify({
+        application_instructions: instructions.split("\n").map((line) => line.trim()).filter(Boolean),
+      });
+      if (start) {
+        const result = await api<{ message: string }>("/automation/start", { method: "POST", body });
+        setNotice(result.message);
+        onStarted();
+      } else {
+        await api("/automation/instructions", { method: "PUT", body });
+        setNotice("Instructions saved.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save your application instructions.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(event) => { event.preventDefault(); void save(true); }}
+      className="space-y-4 rounded-xl border border-indigo-200 bg-white p-5"
+    >
+      <div>
+        <h2 className="font-semibold text-slate-900">Start applying</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Start discovery and draft preparation using your followed sources, job preferences, and daily limits.
+        </p>
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="application-instructions" className="block text-sm font-medium text-slate-900">
+          Instructions for AI answers
+        </label>
+        <textarea
+          id="application-instructions"
+          aria-describedby="application-instructions-help"
+          rows={4}
+          maxLength={2410}
+          value={instructions}
+          onChange={(event) => setInstructions(event.target.value)}
+          placeholder={"Keep answers under 120 words.\nLead with relevant backend projects."}
+          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+        />
+        <p id="application-instructions-help" className="text-xs text-slate-600">
+          Optional. Enter up to 10 instructions, one per line, with up to 240 characters each.
+          Use Jobs preferences to set which roles to pursue.
+        </p>
+      </div>
+      {status.operating_mode === "dry_run" && (
+        <p className="text-sm text-slate-700">
+          Save Review or Autonomous in <a href="#operating-mode" className="font-medium underline">Operating mode</a> to start applying.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={busy || blocked}
+          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+        >
+          Start applying
+        </button>
+        <button type="button" disabled={busy} onClick={() => void save(false)} className={buttonStyle}>
+          Save instructions
+        </button>
+      </div>
+      {notice && <p role="status" className="text-sm text-slate-700">{notice}</p>}
+      {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
+    </form>
+  );
+}
+
 
 export function AutomationWorkspace() {
   const [status, setStatus] = useState<AutomationStatus | null>(null);
@@ -333,6 +439,8 @@ export function AutomationWorkspace() {
         </button>
       </section>
 
+      <StartApplying status={status} onStarted={load} />
+
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs uppercase tracking-wide text-slate-500">Worker</p>
@@ -351,8 +459,8 @@ export function AutomationWorkspace() {
           <p className="font-semibold text-slate-900">
             {status.settings.enabled ? when(status.settings.next_discovery_at) : "Off"}
           </p>
-          <button type="button" className={`${buttonStyle} mt-2`} disabled={busy || paused} onClick={() => act("/automation/run-now")}>
-            Run now
+          <button type="button" className={`${buttonStyle} mt-2`} disabled={busy || paused || !status.settings.enabled} onClick={() => act("/automation/run-now")}>
+            Run automation now
           </button>
         </div>
       </section>
@@ -370,9 +478,16 @@ export function AutomationWorkspace() {
       )}
       {notice && <p role="status" className="text-sm text-slate-700">{notice}</p>}
 
-      <ModeSection key={`mode-${status.settings.operating_mode}`} status={status} onChanged={load} />
+      <ModeSection
+        key={`mode-${status.settings.operating_mode}`}
+        status={status}
+        onSaved={() => {
+          setNotice("Mode saved.");
+          void load();
+        }}
+      />
 
-      <SettingsForm key={JSON.stringify(status.settings)} initial={status.settings} onSaved={load} />
+      <SettingsForm key={JSON.stringify(status.settings)} initial={status.settings} mode={status.operating_mode} onSaved={load} />
 
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-3 font-semibold text-slate-900">Recent tasks</h2>

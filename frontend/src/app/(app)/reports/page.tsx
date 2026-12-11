@@ -9,7 +9,7 @@ export default function Page() {
     <>
       <PageHeader
         title="Reports & Activity"
-        description="Daily summaries of new matches, applications, questions waiting for you and AI usage."
+        description="Scheduled summaries of applications, new matches, and questions waiting for you."
       />
       <ReportsWorkspace />
     </>

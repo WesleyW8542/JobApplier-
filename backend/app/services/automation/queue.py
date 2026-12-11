@@ -131,7 +131,8 @@ def cancel_queued(db: Session, user_id: uuid.UUID) -> int:
         .where(
             TaskRun.user_id == user_id,
             TaskRun.state == "queued",
-            TaskRun.kind.not_in(NOTIFY_KINDS),
+            # A submission the user approved outlives turning automation off.
+            TaskRun.kind.not_in((*NOTIFY_KINDS, "submit_application")),
         )
         .values(state="cancelled", finished_at=now(), last_error="Cancelled by the user.")
     ).rowcount

@@ -346,15 +346,18 @@ class Workday(Adapter):
         button = page.locator(self._NEXT).filter(visible=True)
         if not button.count() or re.fullmatch(r"\s*submit\s*", button.first.inner_text(), re.I):
             return False
-        marker = page.locator('[data-automation-id="pageHeader"], h2').first.inner_text()
+        header = page.locator('[data-automation-id="pageHeader"]').filter(visible=True)
+        marker = header.first.inner_text() if header.count() else ""
         button.first.click()
         page.wait_for_function(
             """marker => {
-                const h = document.querySelector('[data-automation-id="pageHeader"], h2');
-                return h && h.innerText !== marker;
+                const h = [...document.querySelectorAll('[data-automation-id="pageHeader"]')]
+                    .find((el) => el.offsetParent);
+                return !h || h.innerText !== marker;
             }""",
             arg=marker,
         )
+        page.wait_for_timeout(200)
         return True
 
 

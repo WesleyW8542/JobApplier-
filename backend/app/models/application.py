@@ -23,11 +23,23 @@ class Application(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     # applied | assessment | interview | offer | rejected
     recruitment_status: Mapped[str | None] = mapped_column(String(20))
     recruitment_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Submission (M17). Only the local practice portal is a supported target.
+    # Submission (M17). practice = a local copy of the employer's form; employer = the
+    # real system, only when the server owner has set EMPLOYER_SUBMISSION.
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     submitted_by: Mapped[str | None] = mapped_column(String(12))  # user | automation
-    submission_target: Mapped[str | None] = mapped_column(String(12))  # practice
+    submission_target: Mapped[str | None] = mapped_column(String(12))  # practice | employer
     confirmation_ref: Mapped[str | None] = mapped_column(String(64))
+    # The employer's application system: greenhouse | lever | ashby | workday (None: other).
+    ats_kind: Mapped[str | None] = mapped_column(String(16))
+    # A short message safe to show, e.g. why a run stopped. Never page text sent to AI.
+    status_detail: Mapped[str | None] = mapped_column(String(300))
+    # Why the user must step in: security_check | captcha | verify_email | sign_in
+    action_reason: Mapped[str | None] = mapped_column(String(24))
+    # What was filled into each question on the last run: [{label, answer, source}].
+    # The user's own data, private like the screenshot.
+    form_summary: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
 
 
 class ApplicationEvent(UUIDPrimaryKey, UserOwned, Base):

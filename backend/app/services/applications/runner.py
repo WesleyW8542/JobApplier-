@@ -1,0 +1,338 @@
+"""Run one application through its employer's system: build the answer facts, drive the
+browser, then record what happened (questions for the user, a screenshot, a submission).
+
+Callers hold the application row lock and commit afterwards. Nothing here sends profile
+text to an AI model: answers come from confirmed data (see ``ats.planning``).
+"""
+
+import secrets
+import uuid
+from datetime import date
+
+from playwright.sync_api import FilePayload
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app.models.application import Application
+from app.models.base import utcnow
+from app.models.clarification import Clarification
+from app.models.document import Document
+from app.models.jobs import Job
+from app.models.knowledge import Answer
+from app.services.applications.ats import engine
+from app.services.applications.ats.planning import (
+    Facts,
+    Planned,
+    clean_label,
+    normalize,
+    question_text,
+)
+from app.services.applications.ats.planning import plan as plan_answers
+from app.services.applications.ats.targets import Target
+from app.services.clarifications import salary
+from app.services.credentials.vault import CredentialVault, VaultUnavailable
+from app.services.discovery.places import US_STATES
+from app.services.documents.storage import FileStorage
+from app.services.profile.service import get_profile
+
+_MAX_LIBRARY = 500
+
+
+def _resume(db: Session, user_id: uuid.UUID, storage: FileStorage) -> FilePayload | None:
+    document = db.scalar(
+        select(Document)
+        .where(Document.user_id == user_id, Document.kind == "resume", Document.is_default)
+        .order_by(Document.updated_at.desc(), Document.id)
+        .limit(1)
+    )
+    if document is None:
+        return None
+    try:
+        return {
+            "name": document.filename,
+            "mimeType": document.content_type,
+            "buffer": storage.get(document.storage_key),
+        }
+    except FileNotFoundError:
+        return None
+
+
+def _in_us(location: str | None) -> bool:
+    if not location:
+        return False
+    tail = location.rsplit(",", 1)[-1].strip().casefold()
+    states = {name.casefold() for name in US_STATES} | {c.casefold() for c in US_STATES.values()}
+    return tail in states | {"usa", "us", "united states"}
+
+
+def facts_for(
+    db: Session, user_id: uuid.UUID, application: Application, job: Job, resume_name: str | None
+) -> Facts:
+    profile = get_profile(db, user_id)
+    this_month = date.today().strftime("%Y-%m")
+    education = sorted(profile.education, key=lambda e: e.end_date or "9999-99", reverse=True)
+    school = education[0] if education else None
+    current_job = next((e for e in profile.experiences if e.end_date is None), None)
+    studying = school if school and (school.end_date or "9999-99") >= this_month else None
+
+    answers: dict[str, str] = {}
+    library = db.scalars(
+        select(Answer)
+        .where(
+            Answer.user_id == user_id,
+            or_(Answer.company.is_(None), Answer.company == job.company),
+        )
+        .order_by(Answer.updated_at)
+        .limit(_MAX_LIBRARY)
+    )
+    for saved in library:
+        answers[normalize(saved.question)] = saved.answer
+    approved = db.scalars(
+        select(Clarification).where(
+            Clarification.user_id == user_id,
+            Clarification.application_id == application.id,
+            Clarification.status == "approved",
+        )
+    )
+    for item in approved:  # this application's own answers win over the library
+        if item.approved_answer is not None:
+            answers[normalize(item.question)] = item.approved_answer
+
+    def salary_answer() -> str | None:
+        drafted = salary.suggest(job, profile)
+        return drafted[0] if drafted else None
+
+    return Facts(
+        full_name=profile.full_name,
+        email=profile.email,
+        phone=profile.phone,
+        location=profile.location,
+        linkedin_url=profile.linkedin_url,
+        github_url=profile.github_url,
+        website_url=profile.website_url,
+        work_authorization=profile.work_authorization,
+        requires_sponsorship=profile.requires_sponsorship,
+        availability=profile.availability,
+        school=school.school if school else None,
+        degree=school.degree if school else None,
+        field_of_study=school.field_of_study if school else None,
+        graduation=school.end_date if school else None,
+        gpa=school.gpa if school else None,
+        # A student's current organisation is their school.
+        current_company=(current_job.company if current_job else None)
+        or (studying.school if studying else None),
+        current_title=current_job.title if current_job else None,
+        country="United States" if _in_us(profile.location) else None,
+        resume_name=resume_name,
+        answers=answers,
+        salary=salary_answer,
+    )
+
+
+def _summary(planned: list[Planned]) -> list[dict[str, str]]:
+    rows = []
+    for entry in planned:
+        if entry.source == "skip":
+            continue
+        rows.append(
+            {
+                "label": clean_label(entry.question.label)[:200] or "Unlabelled question",
+                "answer": entry.shown[:300] if not entry.missing else "",
+                "source": entry.source,
+            }
+        )
+    return rows[:80]
+
+
+def _account_provider(
+    db: Session, vault: CredentialVault | None, user_id: uuid.UUID, target: Target, job: Job
+):
+    from app.services.credentials import service as credentials
+    from app.services.credentials.schemas import AccountIn
+
+    def provide() -> engine.Login:
+        if vault is None:
+            raise engine.EngineError("The credential vault isn't available.")
+        email = get_profile(db, user_id).email
+        if not email:
+            raise engine.EngineError("Add your email to the profile: Workday logins use it.")
+        try:
+            for account in credentials.list_accounts(db, user_id):
+                if account.domain == target.host and account.status in {
+                    "active",
+                    "needs_verification",
+                }:
+                    saved = credentials.open_for_portal(
+                        db, vault, user_id, account.id, domain=target.host
+                    )
+                    return engine.Login(saved.username, saved.password, new=False)
+            # A new random password from the OS generator, stored only in the vault.
+            account = credentials.create_account(
+                db,
+                vault,
+                user_id,
+                AccountIn(domain=target.host, company=job.company[:200], username=email),
+                status="needs_verification",
+            )
+            saved = credentials.open_for_portal(db, vault, user_id, account.id, domain=target.host)
+            return engine.Login(saved.username, saved.password, new=True)
+        except (VaultUnavailable, credentials.AccountConflict) as exc:
+            raise engine.EngineError(
+                "JobApplier couldn't open or save the Workday login in your vault."
+            ) from exc
+
+    return provide
+
+
+def _record(
+    db: Session,
+    user_id: uuid.UUID,
+    application: Application,
+    job: Job,
+    result: engine.FormRun,
+) -> None:
+    """Store a run that stopped before submitting: questions, missing fields, screenshot."""
+    from app.services.clarifications.service import ClarificationConflict, ask
+
+    profile_gaps: list[str] = []
+    asked = False
+    for entry in result.missing:
+        if entry.fix == "question":
+            try:
+                item, _ = ask(db, user_id, application, job, question_text(entry.question))
+            except ClarificationConflict:
+                profile_gaps.append(clean_label(entry.question.label))
+                continue
+            if item.status == "pending":
+                asked = True
+            elif item.status == "skipped":
+                profile_gaps.append(f"{clean_label(entry.question.label)} (skipped)")
+            else:  # approved, but the answer fits none of the form's choices
+                profile_gaps.append(f"{clean_label(entry.question.label)} (answer doesn't fit)")
+        else:
+            label = clean_label(entry.question.label) or "Unlabelled question"
+            profile_gaps.append(f"{label} (couldn't select)" if entry.fix == "fill" else label)
+
+    application.screenshot = result.screenshot
+    application.form_summary = _summary(result.planned)
+    application.missing_fields = list(dict.fromkeys(profile_gaps))[:30]
+    application.resume_attached = any(p.source == "file" for p in result.planned)
+    application.action_reason = None
+    if asked:
+        application.status = "awaiting_answers"
+        application.status_detail = "The form has questions only you can answer."
+    elif profile_gaps:
+        application.status = "needs_review"
+        application.status_detail = "Fill the missing fields in your profile, then run again."
+    else:
+        application.status = "preview_ready"
+        application.status_detail = (
+            "Workday shows its questions only after signing in, so JobApplier answers them "
+            "when it submits."
+            if result.note == "sign_in_first"
+            else None
+        )
+
+
+def _needs_human(application: Application, exc: engine.NeedsHuman) -> None:
+    application.status = "needs_action"
+    application.action_reason = exc.reason
+    application.status_detail = str(exc)[:300]
+    if exc.screenshot:
+        application.screenshot = exc.screenshot
+
+
+def preview(
+    db: Session,
+    user_id: uuid.UUID,
+    application: Application,
+    job: Job,
+    target: Target,
+    storage: FileStorage,
+    *,
+    live: bool,
+) -> None:
+    resume = _resume(db, user_id, storage)
+    facts = facts_for(db, user_id, application, job, resume["name"] if resume else None)
+    application.ats_kind = target.kind
+    try:
+        result = engine.run(
+            target, lambda qs: plan_answers(qs, facts), resume, submit=False, live=live
+        )
+    except engine.NeedsHuman as exc:
+        _needs_human(application, exc)
+        return
+    except engine.EngineError as exc:
+        application.status = "preview_failed"
+        application.status_detail = str(exc)[:300]
+        application.screenshot = None
+        application.missing_fields = []
+        application.resume_attached = False
+        return
+    _record(db, user_id, application, job, result)
+
+
+def submit(
+    db: Session,
+    user_id: uuid.UUID,
+    application: Application,
+    job: Job,
+    target: Target,
+    storage: FileStorage,
+    vault: CredentialVault | None,
+    *,
+    live: bool,
+    by: str,
+) -> None:
+    resume = _resume(db, user_id, storage)
+    facts = facts_for(db, user_id, application, job, resume["name"] if resume else None)
+    application.ats_kind = target.kind
+    account = None
+    if target.kind == "workday":
+        account = _account_provider(db, vault, user_id, target, job)
+    try:
+        result = engine.run(
+            target,
+            lambda qs: plan_answers(qs, facts),
+            resume,
+            submit=True,
+            live=live,
+            account=account,
+        )
+    except engine.NeedsHuman as exc:
+        _needs_human(application, exc)
+        return
+    except engine.EngineError as exc:
+        application.status = "submit_failed"
+        application.status_detail = str(exc)[:300]
+        return
+    if not result.submitted:
+        _record(db, user_id, application, job, result)  # the form asked something new
+        return
+    if account is not None:
+        _activate_account(db, user_id, target.host)
+    application.status = "submitted"
+    application.status_detail = None
+    application.action_reason = None
+    application.screenshot = result.screenshot
+    application.form_summary = _summary(result.planned)
+    application.missing_fields = []
+    application.submitted_at = utcnow()
+    application.submitted_by = by
+    application.submission_target = "employer" if live else "practice"
+    prefix = "SENT" if live else "PRACTICE"
+    application.confirmation_ref = f"{prefix}-{secrets.token_hex(5).upper()}"
+
+
+def _activate_account(db: Session, user_id: uuid.UUID, host: str) -> None:
+    from app.models.credential import CareerAccount
+
+    account = db.scalar(
+        select(CareerAccount).where(
+            CareerAccount.user_id == user_id,
+            CareerAccount.domain == host,
+            CareerAccount.status == "needs_verification",
+        )
+    )
+    if account is not None:
+        account.status = "active"

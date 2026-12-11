@@ -365,6 +365,13 @@ Company scope is the default. Manually approved sensitive answers stay attached
 to that application. The provider schema uses supported Structured Outputs types, with
 duplicate IDs checked in the service. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas)
 
+For profile-backed drafts, the router receives selected, filtered passages from the user's
+confirmed Profile experience, projects, and skills. Company-interest drafts require employer
+posting excerpts and candidate evidence. The server validates cited source IDs. Composed
+wording remains pending for human review and is excluded from automatic approval. The
+original extractive workflow still applies to questions supported by notes alone.
+
+
 ### D24 — Career vault key lives in Windows Credential Manager (M10)
 
 On Windows development installations, the native keyring backend stores the master key.

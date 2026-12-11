@@ -61,13 +61,24 @@ def update_settings(
     db: Session, user_id: uuid.UUID, data: NotificationSettingsIn
 ) -> NotificationSettings:
     prefs = get_settings(db, user_id)
+    old_schedule = (
+        prefs.daily_report,
+        prefs.report_interval_hours,
+        prefs.report_hour,
+        prefs.timezone,
+    )
     for field, value in data.model_dump().items():
         setattr(prefs, field, value)
-    prefs.next_report_at = (
-        next_report_time(queue.now(), prefs.report_hour, prefs.timezone)
-        if prefs.daily_report
-        else None
-    )
+    schedule = (prefs.daily_report, prefs.report_interval_hours, prefs.report_hour, prefs.timezone)
+    if not prefs.daily_report:
+        prefs.next_report_at = None
+    elif schedule != old_schedule or prefs.next_report_at is None:
+        at = queue.now()
+        prefs.next_report_at = (
+            at + timedelta(hours=prefs.report_interval_hours)
+            if prefs.report_interval_hours
+            else next_report_time(at, prefs.report_hour, prefs.timezone)
+        )
     db.commit()
     return prefs
 
@@ -88,15 +99,22 @@ def tick(db: Session, at: datetime | None = None) -> int:
     )
     for prefs in due:
         period_end = prefs.next_report_at
-        local_day = period_end.astimezone(ZoneInfo(prefs.timezone)).date().isoformat()
-        queued += queue.enqueue(
-            db,
-            prefs.user_id,
-            "daily_report",
-            f"report:daily:{prefs.user_id}:{local_day}",
-            payload={"period_end": period_end.isoformat()},
-        )
-        prefs.next_report_at = next_report_time(at, prefs.report_hour, prefs.timezone)
+        if prefs.report_interval_hours:
+            interval = timedelta(hours=prefs.report_interval_hours)
+            period_start = period_end - interval
+            period_end += ((at - period_end) // interval) * interval
+            key = f"report:summary:{prefs.user_id}:{period_end.isoformat()}"
+            payload = {
+                "period_start": period_start.isoformat(),
+                "period_end": period_end.isoformat(),
+            }
+            prefs.next_report_at = period_end + interval
+        else:
+            local_day = period_end.astimezone(ZoneInfo(prefs.timezone)).date().isoformat()
+            key = f"report:daily:{prefs.user_id}:{local_day}"
+            payload = {"period_end": period_end.isoformat()}
+            prefs.next_report_at = next_report_time(at, prefs.report_hour, prefs.timezone)
+        queued += queue.enqueue(db, prefs.user_id, "daily_report", key, payload=payload)
 
     new_question = exists().where(
         Clarification.user_id == NotificationSettings.user_id,
@@ -210,20 +228,30 @@ def deliver(db: Session, settings: Settings, report: Report) -> None:
 
 
 def generate_daily(
-    db: Session, settings: Settings, user_id: uuid.UUID, period_end: datetime
+    db: Session,
+    settings: Settings,
+    user_id: uuid.UUID,
+    period_end: datetime,
+    *,
+    period_start: datetime | None = None,
 ) -> Report:
-    start = period_end - timedelta(days=1)
+    start = period_start or period_end - timedelta(days=1)
+    kind = "daily" if period_start is None else "summary"
     data = build.build_daily(db, user_id, start, period_end)
-    key = f"daily:{user_id}:{period_end.isoformat()}"
+    key = f"{kind}:{user_id}:{period_end.isoformat()}"
     return _store(
         db,
         user_id,
-        kind="daily",
+        kind=kind,
         key=key,
         start=start,
         end=period_end,
-        subject=build.daily_subject(data),
-        body=build.render_daily(data, settings.app_url),
+        subject=build.daily_subject(data, interval=period_start is not None),
+        body=build.render_daily(
+            data,
+            settings.app_url,
+            hours=int((period_end - start).total_seconds() // 3600),
+        ),
         data=data,
     )
 
@@ -251,10 +279,13 @@ def generate_urgent(
 
 def preview(db: Session, settings: Settings, user_id: uuid.UUID) -> dict[str, Any]:
     end = queue.now()
-    data = build.build_daily(db, user_id, end - timedelta(days=1), end)
+    prefs = get_settings(db, user_id)
+    interval = prefs.report_interval_hours if prefs.daily_report else None
+    hours = interval or 24
+    data = build.build_daily(db, user_id, end - timedelta(hours=hours), end)
     return {
-        "subject": build.daily_subject(data),
-        "body_text": build.render_daily(data, settings.app_url),
+        "subject": build.daily_subject(data, interval=interval is not None),
+        "body_text": build.render_daily(data, settings.app_url, hours=hours),
         "content": data,
     }
 

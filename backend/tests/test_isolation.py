@@ -239,7 +239,7 @@ def test_job_matches_are_private_per_user(app):
 def test_application_drafts_events_and_screenshots_are_private(app, monkeypatch):
     import uuid
 
-    from app.services.applications import browser
+    from app.services.applications.ats import engine
     from tests.discovery_fixtures import FakeBoards
     from tests.test_jobs_api import H, add, fetch
 
@@ -254,7 +254,7 @@ def test_application_drafts_events_and_screenshots_are_private(app, monkeypatch)
     application_id = alice.post(prepare, headers=H).json()["id"]
     path = f"/api/applications/{application_id}"
 
-    monkeypatch.setattr(browser, "run_preview", lambda *args: browser.PreviewResult(b"image", [], False))
+    monkeypatch.setattr(engine, "run", lambda *args, **kwargs: engine.FormRun([], b"image"))
     run = {"request_id": str(uuid.uuid4())}
     assert alice.post(f"{path}/dry-run", headers=H, json=run).json()["status"] == "preview_ready"
     assert bob.get("/api/applications").json() == []

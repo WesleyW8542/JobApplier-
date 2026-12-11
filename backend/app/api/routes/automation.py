@@ -6,6 +6,7 @@ from app.api.deps import AuthDep, DbDep, RecentAuthDep, SettingsDep
 from app.services.applications import service as applications
 from app.services.automation import service
 from app.services.automation.schemas import (
+    ApplicationInstructionsIn,
     AutomationSettingsIn,
     AutomationSettingsOut,
     AutomationStatus,
@@ -20,14 +21,18 @@ router = APIRouter(prefix="/automation")
 @router.get("/status", response_model=AutomationStatus)
 def status(ctx: AuthDep, db: DbDep, settings: SettingsDep) -> AutomationStatus:
     prefs = service.get_settings(db, ctx.user.id)
+    mode = service.effective_mode(prefs, settings.max_operating_mode.value)
     return AutomationStatus(
         settings=AutomationSettingsOut.model_validate(prefs),
         worker_online=service.worker_online(db),
         worker_last_seen=service.worker_last_seen(db),
         globally_paused=settings.automation_paused,
-        operating_mode=service.effective_mode(prefs, settings.max_operating_mode.value),
+        operating_mode=mode,
         max_operating_mode=settings.max_operating_mode.value,
         submissions_today=applications.submissions_today(db, ctx.user.id),
+        review_application_id=(
+            service.next_review_application(db, ctx.user.id) if mode == "review" else None
+        ),
         task_counts=service.counts(db, ctx.user.id),
     )
 
@@ -71,6 +76,31 @@ def run_now(ctx: AuthDep, db: DbDep) -> RunNowOut:
     if service.run_now(db, ctx.user.id):
         return RunNowOut(queued=True, message="Queued: discovery and matching will run next.")
     return RunNowOut(queued=False, message="Already queued in the last minute.")
+
+
+@router.put("/instructions", status_code=204)
+def save_instructions(body: ApplicationInstructionsIn, ctx: AuthDep, db: DbDep) -> None:
+    service.save_instructions(db, ctx.user.id, body.application_instructions)
+
+
+@router.post("/start", response_model=RunNowOut)
+def start_applying(
+    body: ApplicationInstructionsIn, ctx: AuthDep, db: DbDep, settings: SettingsDep
+) -> RunNowOut:
+    if settings.automation_paused:
+        raise HTTPException(409, "Background automation is paused on this server.")
+    try:
+        queued = service.start_applying(
+            db, ctx.user.id, settings.max_operating_mode.value, body.application_instructions
+        )
+    except service.ModeNotAllowed as exc:
+        raise HTTPException(409, str(exc)) from exc
+    message = (
+        "Started. The worker will check your followed sources and prepare eligible drafts."
+        if queued
+        else "Instructions saved. Discovery was already queued this minute."
+    )
+    return RunNowOut(queued=queued, message=message)
 
 
 @router.get("/tasks", response_model=list[TaskOut])

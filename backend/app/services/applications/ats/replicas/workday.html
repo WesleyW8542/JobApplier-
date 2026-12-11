@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Practice copy · Workday application</title>
+<!--
+  A local copy of a Workday careers application, built from the public page structure
+  (data-automation-id hooks, Apply → Apply Manually, create account / sign in, a wizard
+  saved page by page with "Save and Continue", listbox buttons, a review page with Submit).
+  It runs entirely in the browser: the "account" and "submission" exist only in this page.
+-->
+<style>
+  body { font: 15px system-ui, sans-serif; color: #1f2937; margin: 0; background: #f8fafc; }
+  .banner { background: #fef3c7; color: #92400e; padding: 8px 16px; font-size: 13px; }
+  main { max-width: 760px; margin: 24px auto; background: #fff; padding: 24px 32px; border-radius: 12px; }
+  .field { margin: 14px 0; position: relative; }
+  .field > label, .field > .label { display: block; font-weight: 600; margin-bottom: 4px; }
+  input[type=text], input[type=email], input[type=password], input[type=tel] { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  button { padding: 8px 14px; border-radius: 6px; border: 1px solid #0f172a; background: #fff; }
+  .primary { background: #0875e1; color: #fff; border-color: #0875e1; }
+  [role=listbox] { position: absolute; z-index: 5; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; list-style: none; margin: 0; padding: 4px 0; min-width: 260px; }
+  [role=option] { padding: 6px 12px; cursor: pointer; }
+  .modal { border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px; margin-top: 12px; }
+  [data-automation-id=errorMessage] { color: #b91c1c; font-size: 13px; }
+  abbr { color: #b91c1c; text-decoration: none; }
+</style>
+<div class="banner">Practice copy of a Workday application. Nothing here is sent to an employer.</div>
+<main>
+  <section id="job">
+    <h2 data-automation-id="jobPostingHeader">Software Engineering Intern</h2>
+    <p>Example Corp · Hybrid</p>
+    <a href="#" role="button" class="primary" data-automation-id="adventureButton">Apply</a>
+    <div class="modal" id="apply-modal" hidden>
+      <p>Start Your Application</p>
+      <a href="#" role="button" data-automation-id="autofillWithResume">Autofill with Resume</a>
+      <a href="#" role="button" data-automation-id="applyManually">Apply Manually</a>
+    </div>
+  </section>
+
+  <section id="auth" hidden>
+    <h2 data-automation-id="pageHeader">Create Account</h2>
+    <div class="field"><label for="auth-email">Email Address<abbr title="required">*</abbr></label>
+      <input type="email" id="auth-email" data-automation-id="email"></div>
+    <div class="field"><label for="auth-password">Password<abbr title="required">*</abbr></label>
+      <input type="password" id="auth-password" data-automation-id="password"></div>
+    <div class="field" id="verify-field"><label for="auth-verify">Verify New Password<abbr title="required">*</abbr></label>
+      <input type="password" id="auth-verify" data-automation-id="verifyPassword"></div>
+    <label id="terms-field"><input type="checkbox" data-automation-id="createAccountCheckbox"> I agree to the terms</label>
+    <p><button type="button" class="primary" data-automation-id="createAccountSubmitButton">Create Account</button>
+      <button type="button" class="primary" data-automation-id="signInSubmitButton" hidden>Sign In</button></p>
+    <p><a href="#" data-automation-id="signInLink">Already have an account? Sign In</a></p>
+    <div data-automation-id="errorMessage" id="auth-error"></div>
+  </section>
+
+  <form id="wizard" hidden novalidate>
+    <h2 data-automation-id="pageHeader">My Information</h2>
+    <section data-page="1">
+      <div class="field" data-automation-id="formField-source"><label id="source-label">How Did You Hear About Us?<abbr title="required">*</abbr></label>
+        <button type="button" aria-haspopup="listbox" aria-labelledby="source-label" data-options="Job Board|Company Website|Referral|Career Fair" data-required>Select One</button></div>
+      <div class="field" data-automation-id="formField-legalNameSection_firstName"><label for="first">First Name<abbr title="required">*</abbr></label>
+        <input type="text" id="first" data-automation-id="legalNameSection_firstName" aria-required="true"></div>
+      <div class="field" data-automation-id="formField-legalNameSection_lastName"><label for="last">Last Name<abbr title="required">*</abbr></label>
+        <input type="text" id="last" data-automation-id="legalNameSection_lastName" aria-required="true"></div>
+      <div class="field" data-automation-id="formField-addressSection_city"><label for="city">City<abbr title="required">*</abbr></label>
+        <input type="text" id="city" data-automation-id="addressSection_city" aria-required="true"></div>
+      <div class="field" data-automation-id="formField-phoneType"><label id="device-label">Phone Device Type<abbr title="required">*</abbr></label>
+        <button type="button" aria-haspopup="listbox" aria-labelledby="device-label" data-options="Home|Mobile|Work" data-required>Select One</button></div>
+      <div class="field" data-automation-id="formField-phone-number"><label for="phone">Phone Number<abbr title="required">*</abbr></label>
+        <input type="tel" id="phone" data-automation-id="phone-number" aria-required="true"></div>
+    </section>
+    <section data-page="2" hidden>
+      <div class="field"><label for="resume">Resume/CV<abbr title="required">*</abbr></label>
+        <input type="file" id="resume" data-automation-id="file-upload-input-ref" aria-required="true"></div>
+      <div class="field"><label for="linkedin">LinkedIn</label>
+        <input type="text" id="linkedin" data-automation-id="linkedinQuestion"></div>
+    </section>
+    <section data-page="3" hidden>
+      <div class="field"><label id="auth-q">Are you legally authorized to work in the country in which this job is located?<abbr title="required">*</abbr></label>
+        <button type="button" aria-haspopup="listbox" aria-labelledby="auth-q" data-options="Yes|No" data-required>Select One</button></div>
+      <div class="field"><label id="spons-q">Will you now or in the future require sponsorship for employment visa status?<abbr title="required">*</abbr></label>
+        <button type="button" aria-haspopup="listbox" aria-labelledby="spons-q" data-options="Yes|No" data-required>Select One</button></div>
+    </section>
+    <section data-page="4" hidden>
+      <div class="field"><label id="gender-q">Gender</label>
+        <button type="button" aria-haspopup="listbox" aria-labelledby="gender-q" data-options="Male|Female|I do not wish to answer">Select One</button></div>
+      <div class="field"><label id="vet-q">Veteran Status</label>
+        <button type="button" aria-haspopup="listbox" aria-labelledby="vet-q" data-options="I am not a protected veteran|I identify as one or more of the classifications of protected veteran|I do not wish to self-identify">Select One</button></div>
+      <div class="field"><label><input type="checkbox" id="consent" aria-required="true"> I have read and consent to the terms and conditions<abbr title="required">*</abbr></label></div>
+    </section>
+    <section data-page="5" hidden>
+      <p>Review your application, then submit.</p>
+    </section>
+    <div data-automation-id="errorMessage" id="wizard-error"></div>
+    <button type="button" class="primary" data-automation-id="pageFooterNextButton">Save and Continue</button>
+  </form>
+
+  <section id="done" hidden>
+    <h2>Application Submitted</h2>
+    <p>Thank you for applying. (Practice copy: nothing was sent.)</p>
+  </section>
+</main>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const headings = ["My Information", "My Experience", "Application Questions", "Voluntary Disclosures", "Review"];
+  let pageNo = 1;
+  let creating = true;
+  $('[data-automation-id="adventureButton"]').addEventListener("click", (e) => { e.preventDefault(); $("#apply-modal").hidden = false; });
+  $('[data-automation-id="applyManually"]').addEventListener("click", (e) => { e.preventDefault(); $("#job").hidden = true; $("#auth").hidden = false; });
+  $('[data-automation-id="signInLink"]').addEventListener("click", (e) => {
+    e.preventDefault();
+    creating = false;
+    $("#auth [data-automation-id=pageHeader]").textContent = "Sign In";
+    $("#verify-field").hidden = true; $("#terms-field").hidden = true;
+    $('[data-automation-id="createAccountSubmitButton"]').hidden = true;
+    $('[data-automation-id="signInSubmitButton"]').hidden = false;
+    e.target.hidden = true;
+  });
+  const enter = () => {
+    const email = $("#auth-email").value, password = $("#auth-password").value;
+    if (!/@/.test(email) || password.length < 8) { $("#auth-error").textContent = "Enter a valid email and password."; return; }
+    if (creating && ($("#auth-verify").value !== password || !$('[data-automation-id="createAccountCheckbox"]').checked)) {
+      $("#auth-error").textContent = "Passwords must match and the terms must be accepted."; return;
+    }
+    $("#auth").hidden = true; $("#wizard").hidden = false;
+  };
+  $('[data-automation-id="createAccountSubmitButton"]').addEventListener("click", enter);
+  $('[data-automation-id="signInSubmitButton"]').addEventListener("click", enter);
+
+  for (const button of document.querySelectorAll("button[aria-haspopup=listbox]")) {
+    button.addEventListener("click", () => {
+      document.querySelectorAll("[role=listbox]").forEach((l) => l.remove());
+      const list = document.createElement("ul");
+      list.setAttribute("role", "listbox");
+      for (const text of button.dataset.options.split("|")) {
+        const li = document.createElement("li");
+        li.setAttribute("role", "option");
+        li.dataset.automationId = "promptOption";
+        li.textContent = text;
+        li.addEventListener("click", () => { button.textContent = text; button.dataset.value = text; list.remove(); });
+        list.appendChild(li);
+      }
+      button.after(list);
+    });
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll("[role=listbox]").forEach((l) => l.remove()); });
+
+  const missing = (section) => [...section.querySelectorAll('[aria-required="true"], [data-required]')].filter((el) =>
+    el.tagName === "BUTTON" ? !el.dataset.value : el.type === "file" ? !el.files.length
+      : el.type === "checkbox" ? !el.checked : !el.value.trim());
+  $('[data-automation-id="pageFooterNextButton"]').addEventListener("click", (e) => {
+    const section = $(`[data-page="${pageNo}"]`);
+    if (pageNo === 5) { $("#wizard").hidden = true; $("#done").hidden = false; return; }
+    if (missing(section).length) { $("#wizard-error").textContent = "Errors found: complete the required fields."; return; }
+    $("#wizard-error").textContent = "";
+    section.hidden = true;
+    pageNo += 1;
+    $(`[data-page="${pageNo}"]`).hidden = false;
+    $("#wizard [data-automation-id=pageHeader]").textContent = headings[pageNo - 1];
+    e.target.textContent = pageNo === 5 ? "Submit" : "Save and Continue";
+  });
+</script>
+</html>

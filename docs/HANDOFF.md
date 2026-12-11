@@ -6,6 +6,51 @@ _Last updated: 2026-12-11, end of Milestone 17._
 Milestones 1–15 are committed. The owner reviews and commits Milestones 16–17 manually.
 All roadmap milestones are implemented; anything further needs the owner's direction.
 
+## Starting applications
+
+Automation's Start applying panel saves optional answer-writing instructions and queues
+discovery using saved preferences, followed sources, and the account's approved mode.
+Instructions can guide answer wording. They do not change eligibility or submission rules.
+
+
+## Scheduled application summaries
+
+Reports can run daily at a local hour or at a repeating hourly interval. The worker records
+the covered period and keeps the summary in the app. SMTP delivery remains optional.
+
+
+## Autonomous submissions
+
+Autonomous mode can submit clean, eligible previews within the account's daily limit.
+Workers reserve submission slots under a per-account settings lock and recheck mode
+before submitting. Local practice targets are the default.
+
+
+## Automation review alerts
+
+In Review mode, enabling automation in the app also selects draft preparation. Users can
+clear it to run discovery only. The header links to a ready preview when a decision is due.
+
+
+## Review mode
+
+The mode form renders the password confirmation as a sibling so the two forms submit
+independently. The Automation page shows the save confirmation after status refresh.
+
+
+## Workspace navigation
+
+Overview links to Jobs, Applications, and Questions. Settings groups connections,
+automation, reports, and application materials. Existing page URLs still work.
+
+
+## Open-ended answer drafts
+
+Clarifications can draft from confirmed Profile experience, projects, and skills.
+Company-interest questions also require details from the employer's stored posting.
+Composed drafts have a separate review status so the worker keeps them pending.
+
+
 ## Application email updates
 
 Email Connections shows the Gmail OAuth setup steps and exact callback URL. Configure outgoing

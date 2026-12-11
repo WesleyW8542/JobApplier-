@@ -4,6 +4,48 @@
 implemented; the 16–17 batch is awaiting owner review.
 **Next:** see "Beyond the roadmap" in HANDOFF.md.
 
+## Starting applications
+
+- Start applying starts discovery and draft preparation in an already approved operating mode.
+- Saved instructions guide AI answers using the candidate's grounded evidence.
+
+
+## Scheduled application summaries
+
+- Reports supports summaries every few hours, with submitted roles and companies for each interval.
+- A delayed worker rolls overdue intervals into one report covering the missed time.
+
+
+## Autonomous submissions
+
+- Enabling automation in Autonomous mode selects draft preparation.
+- The worker rechecks the current mode before submission and shares the daily cap across workers.
+
+
+## Automation review alerts
+
+- Draft preparation is selected when enabling scheduled automation in Review mode.
+- A header alert links to a ready application that still needs manual approval.
+
+
+## Review mode
+
+- Fixed password confirmation during a mode change and kept the save message visible after refresh.
+
+
+## Workspace navigation
+
+- Simplified the desktop and mobile navigation and removed empty Overview metrics.
+- Grouped setup and diagnostics under Settings and linked résumé uploads from Profile.
+
+
+## Open-ended application answers
+
+- Draft answers from confirmed résumé experience and projects, with notes as supplementary evidence.
+- Company-interest answers connect an employer-posting detail to the candidate's experience
+  and show the supporting excerpts for review.
+
+
 ## Application email updates
 
 - Email Connections guides Gmail setup and lets users recheck OAuth configuration after a restart.

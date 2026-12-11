@@ -347,19 +347,23 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{suffix}"
 
 
-def daily_subject(content: dict[str, Any]) -> str:
+def daily_subject(content: dict[str, Any], *, interval: bool = False) -> str:
     parts = [_plural(content["jobs"]["recommended"], "new match")]
     if content["clarifications"]["pending"]:
         parts.append(_plural(content["clarifications"]["pending"], "question") + " waiting")
     if content["applications"]["awaiting_review"]:
         parts.append(_plural(content["applications"]["awaiting_review"], "draft") + " to review")
+    if interval:
+        submissions = content["applications"]["events"].get("submitted", 0)
+        parts.insert(0, _plural(submissions, "submission"))
+        return "JobApplier application summary: " + ", ".join(parts)
     return "JobApplier daily report: " + ", ".join(parts)
 
 
-def render_daily(content: dict[str, Any], app_url: str) -> str:
+def render_daily(content: dict[str, Any], app_url: str, *, hours: int = 24) -> str:
     jobs, apps = content["jobs"], content["applications"]
     clar, ai, auto = content["clarifications"], content["ai"], content["automation"]
-    lines = ["Your JobApplier summary for the last 24 hours.", "", "JOBS"]
+    lines = [f"Your JobApplier summary covers {hours} hours.", "", "JOBS"]
     lines.append(f"- {_plural(jobs['new'], 'new job')} from the boards you follow")
     lines.append(
         f"- {_plural(jobs['recommended'], 'recommended match')} (score {jobs['threshold']}+)"
@@ -409,7 +413,9 @@ def render_daily(content: dict[str, Any], app_url: str) -> str:
     if auto["tasks"]:
         lines.append("- Tasks: " + ", ".join(f"{s} {n}" for s, n in sorted(auto["tasks"].items())))
     lines += ["", f"Open JobApplier: {app_url.rstrip('/')}/", ""]
-    lines.append("You get this because daily reports are on. Turn them off on the Reports page.")
+    lines.append(
+        "You get this because scheduled reports are on. Change the schedule on the Reports page."
+    )
     return "\n".join(lines)
 
 

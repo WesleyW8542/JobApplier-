@@ -262,6 +262,50 @@ def test_mail_refuses_plaintext_to_remote_servers():
     assert mailer.configured(unset) is False
 
 
+def test_interval_summary_uses_covered_period_and_catches_up_once(client, app):
+    ctx = setup_activity(client, app)
+    response = client.put(
+        "/api/reports/settings",
+        json={"daily_report": True, "report_interval_hours": 4, "urgent_alerts": False},
+        headers=H,
+    )
+    assert response.status_code == 200, response.text
+    due = datetime.fromisoformat(response.json()["next_report_at"])
+    period_start = due - timedelta(hours=4)
+    with app.state.sessionmaker() as db:
+        application = db.get(Application, uuid.UUID(ctx["application"]["id"]))
+        application.status = "submitted"
+        application.submission_target = "practice"
+        application.submitted_at = period_start + timedelta(minutes=10)
+        db.add(
+            ApplicationEvent(
+                user_id=ctx["user_id"],
+                application_id=application.id,
+                status="submitted",
+                created_at=application.submitted_at,
+            )
+        )
+        db.commit()
+        assert reports.tick(db, due - timedelta(seconds=1)) == 0
+        late = due + timedelta(hours=4, minutes=5)
+        assert reports.tick(db, late) == 1
+        assert reports.tick(db, late) == 0
+
+    assert run_pending(ctx_for(app), app.state.sessionmaker) == 1
+    report = client.get("/api/reports").json()[0]
+    assert report["kind"] == "summary"
+    assert datetime.fromisoformat(report["period_start"]) == period_start
+    assert datetime.fromisoformat(report["period_end"]) == due + timedelta(hours=4)
+    assert "1 submission" in report["subject"]
+    body = client.get(f"/api/reports/{report['id']}").json()["body_text"]
+    assert "8 hours" in body and ctx["job"]["title"] in body
+    assert (
+        client.post("/api/reports/preview", headers=H)
+        .json()["body_text"]
+        .startswith("Your JobApplier summary covers 4 hours.")
+    )
+
+
 def test_review_alert_and_submission_report_use_the_application_state(client, app):
     ctx = setup_activity(client, app)
     user_id = ctx["user_id"]

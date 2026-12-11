@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     # The most a user may choose (M17). Autonomous needs the server owner to raise this AND
     # the user to opt in with a password check. Submissions only reach the practice portal.
     max_operating_mode: OperatingMode = OperatingMode.REVIEW
+    # Off: applications are filled and "submitted" on local copies of each employer's form
+    # (Greenhouse, Lever, Ashby, Workday) and nothing leaves this machine. On: the same runs
+    # use the employer's real system. Only the server owner turns this on (D37).
+    employer_submission: bool = False
 
     # Defaults match docker-compose.yml / .env.example for local development only.
     database_url: str = (

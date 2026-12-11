@@ -44,11 +44,21 @@ def read_application(application_id: uuid.UUID, ctx: AuthDep, db: DbDep) -> Appl
 
 @router.post("/{application_id}/dry-run")
 def dry_run_application(
-    application_id: uuid.UUID, body: DryRunIn, request: Request, ctx: AuthDep, db: DbDep
+    application_id: uuid.UUID,
+    body: DryRunIn,
+    request: Request,
+    ctx: AuthDep,
+    db: DbDep,
+    settings: SettingsDep,
 ) -> ApplicationDetail:
     try:
         return service.dry_run(
-            db, ctx.user.id, application_id, body.request_id, request.app.state.storage
+            db,
+            ctx.user.id,
+            application_id,
+            body.request_id,
+            request.app.state.storage,
+            live=settings.employer_submission,
         )
     except service.ApplicationNotFound as exc:
         raise HTTPException(404, "Application not found.") from exc
@@ -58,13 +68,13 @@ def dry_run_application(
 def submit_application(
     application_id: uuid.UUID,
     body: SubmitIn,
-    request: Request,
     ctx: RecentAuthDep,
     db: DbDep,
     settings: SettingsDep,
 ) -> ApplicationDetail:
-    """Review mode: submit one reviewed preview to the practice portal."""
-    prefs = automation.get_settings(db, ctx.user.id)
+    """Review mode: approve one reviewed preview. The background worker fills the form
+    again and submits it; the status moves from ``submitting`` to the outcome."""
+    prefs = automation.get_settings(db, ctx.user.id, lock=True)
     if settings.automation_paused or prefs.paused:
         raise HTTPException(409, "Automation is paused. Resume it before submitting.")
     if automation.effective_mode(prefs, settings.max_operating_mode.value) == "dry_run":
@@ -72,13 +82,14 @@ def submit_application(
     if service.submissions_today(db, ctx.user.id) >= prefs.submissions_daily_limit:
         raise HTTPException(409, "You've reached today's submission limit.")
     try:
-        return service.submit(
-            db, ctx.user.id, application_id, body.request_id, request.app.state.storage, by="user"
+        detail, _ = service.request_submit(
+            db, ctx.user.id, application_id, body.request_id, by="user"
         )
     except service.ApplicationNotFound as exc:
         raise HTTPException(404, "Application not found.") from exc
     except service.NotReadyToSubmit as exc:
         raise HTTPException(409, str(exc)) from exc
+    return detail
 
 
 @router.get("/{application_id}/screenshot")

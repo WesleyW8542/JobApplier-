@@ -7,15 +7,20 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.models.application import Application
 from app.models.automation import AutomationSettings, TaskRun, WorkerHeartbeat
+from app.models.jobs import JobSource
 from app.services.automation import queue
 from app.services.automation.schemas import AutomationSettingsIn
 
 WORKER_ONLINE_WINDOW = timedelta(seconds=90)
 
 
-def get_settings(db: Session, user_id: uuid.UUID) -> AutomationSettings:
-    prefs = db.scalar(select(AutomationSettings).where(AutomationSettings.user_id == user_id))
+def get_settings(db: Session, user_id: uuid.UUID, *, lock: bool = False) -> AutomationSettings:
+    query = select(AutomationSettings).where(AutomationSettings.user_id == user_id)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    prefs = db.scalar(query)
     if prefs is None:
         db.execute(
             insert(AutomationSettings)
@@ -23,9 +28,7 @@ def get_settings(db: Session, user_id: uuid.UUID) -> AutomationSettings:
             .on_conflict_do_nothing(index_elements=[AutomationSettings.user_id])
         )
         db.commit()
-        prefs = db.scalars(
-            select(AutomationSettings).where(AutomationSettings.user_id == user_id)
-        ).one()
+        prefs = db.scalars(query).one()
     return prefs
 
 
@@ -54,6 +57,20 @@ class ModeNotAllowed(Exception):
 def effective_mode(prefs: AutomationSettings, ceiling: str) -> str:
     """The user's mode, never above what the server allows."""
     return min(prefs.operating_mode, ceiling, key=MODE_RANK.__getitem__)
+
+
+def next_review_application(db: Session, user_id: uuid.UUID) -> uuid.UUID | None:
+    return db.scalar(
+        select(Application.id)
+        .where(
+            Application.user_id == user_id,
+            Application.status == "preview_ready",
+            Application.submitted_at.is_(None),
+            Application.missing_fields == [],
+        )
+        .order_by(Application.updated_at.desc(), Application.id)
+        .limit(1)
+    )
 
 
 def set_mode(
@@ -92,6 +109,33 @@ def run_now(db: Session, user_id: uuid.UUID) -> bool:
         prefs.next_discovery_at = queue.now() + timedelta(hours=prefs.discovery_interval_hours)
     db.commit()
     return added
+
+
+def save_instructions(db: Session, user_id: uuid.UUID, instructions: list[str]) -> None:
+    prefs = get_settings(db, user_id, lock=True)
+    prefs.application_instructions = instructions
+    db.commit()
+
+
+def start_applying(db: Session, user_id: uuid.UUID, ceiling: str, instructions: list[str]) -> bool:
+    prefs = get_settings(db, user_id, lock=True)
+    if prefs.paused:
+        raise ModeNotAllowed("Automation is paused. Resume it before starting.")
+    if effective_mode(prefs, ceiling) == "dry_run":
+        raise ModeNotAllowed("Save Review or Autonomous mode first.")
+    if prefs.drafts_daily_limit == 0:
+        raise ModeNotAllowed("Set a daily draft limit above zero first.")
+    if not db.scalar(
+        select(JobSource.id)
+        .where(JobSource.user_id == user_id, JobSource.enabled.is_(True))
+        .limit(1)
+    ):
+        raise ModeNotAllowed("Follow a job source before starting.")
+    prefs.application_instructions = instructions
+    prefs.enabled = True
+    prefs.prepare_drafts = True
+    prefs.next_discovery_at = queue.now() + timedelta(hours=prefs.discovery_interval_hours)
+    return run_now(db, user_id)
 
 
 def tick(db: Session, at: datetime | None = None) -> int:

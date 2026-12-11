@@ -166,7 +166,8 @@ _AUTHORIZED = re.compile(
 )
 _SPONSORSHIP = re.compile(r"sponsor", re.IGNORECASE)
 _HEARD = re.compile(
-    r"how did you (?:hear|find|learn)|where did you (?:hear|find|see)|source of (?:your )?application",
+    r"how did you (?:hear|find|learn)|where did you (?:hear|find|see)|"
+    r"source of (?:your )?application",
     re.IGNORECASE,
 )
 _CONSENT = re.compile(
@@ -200,8 +201,10 @@ def _field_rule(q: Question, f: Facts) -> tuple[str | None, str] | None:
         (r"phone|mobile|cell", lambda: (f.phone, "profile")),
         (r"linkedin", lambda: (f.linkedin_url, "profile")),
         (r"github", lambda: (f.github_url, "profile")),
-        (r"portfolio|personal (?:site|website)|^website|other website|blog",
-         lambda: (f.website_url, "profile")),  # fmt: skip
+        (
+            r"portfolio|personal (?:site|website)|^website|other website|blog",
+            lambda: (f.website_url, "profile"),
+        ),  # fmt: skip
         (r"^country", lambda: (f.country, "profile")),
         # A street address or postal code isn't in the profile: the user is asked.
         (r"address line|street|postal|zip", lambda: (None, "profile")),
@@ -213,8 +216,10 @@ def _field_rule(q: Question, f: Facts) -> tuple[str | None, str] | None:
         (r"graduat", lambda: (_graduation_text(f.graduation), "education")),
         (r"\bgpa\b|grade point", lambda: (f.gpa, "education")),
         (r"degree", lambda: (f.degree, "education")),
-        (r"current (?:company|employer)|^company$|^organi[sz]ation$|^org$",
-         lambda: (f.current_company, "experience")),  # fmt: skip
+        (
+            r"current (?:company|employer)|^company$|^organi[sz]ation$|^org$",
+            lambda: (f.current_company, "experience"),
+        ),  # fmt: skip
         (r"current (?:job )?title|^title$", lambda: (f.current_title, "experience")),
         (r"start date|availab|when can you start", lambda: (f.availability, "profile")),
     ]

@@ -11,8 +11,11 @@ ApplicationStatus = Literal[
     "needs_review",
     "preview_ready",
     "preview_failed",
+    "submitting",
     "submitted",
     "submit_failed",
+    "needs_action",
+    "manual_only",
 ]
 
 
@@ -51,7 +54,18 @@ class ApplicationOut(BaseModel):
     submitted_by: str | None = None
     submission_target: str | None = None
     confirmation_ref: str | None = None
+    ats_kind: str | None = None
+    status_detail: str | None = None
+    action_reason: str | None = None
+    application_url: str | None = None
+
+
+class FormAnswer(BaseModel):
+    label: str
+    answer: str
+    source: str
 
 
 class ApplicationDetail(ApplicationOut):
+    form_summary: list[FormAnswer] = []
     events: list[ApplicationEventOut]

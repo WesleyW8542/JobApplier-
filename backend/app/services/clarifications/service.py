@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import redact
 from app.models.application import Application, ApplicationEvent
+from app.models.automation import AutomationSettings
 from app.models.clarification import Clarification
 from app.models.jobs import Job
 from app.services.ai.router import AIRouter, AIUnavailableError, NoProviderConfiguredError
@@ -90,38 +91,40 @@ def list_items(
     return [_out(item, job) for item, job in rows]
 
 
-def add_question(
-    db: Session, user_id: uuid.UUID, application_id: uuid.UUID, body: QuestionIn
-) -> ClarificationOut:
-    try:
-        application = lock_application(db, user_id, application_id)
-    except ApplicationNotFound as exc:
-        raise ClarificationNotFound from exc
+def question_key(question: str) -> str:
+    return hashlib.sha256(" ".join(question.casefold().split()).encode()).hexdigest()
 
-    if application.submitted_at is not None:
-        raise ClarificationConflict("This application has already been submitted.")
 
-    key = hashlib.sha256(" ".join(body.question.casefold().split()).encode()).hexdigest()
-    scope = (Clarification.user_id == user_id, Clarification.application_id == application_id)
-    job = db.get(Job, application.job_id)
+def ask(
+    db: Session,
+    user_id: uuid.UUID,
+    application: Application,
+    job: Job,
+    question: str,
+    *,
+    sensitive: bool = False,
+) -> tuple[Clarification, bool]:
+    """Add one question to a locked application without committing. Returns the item and
+    whether it is new. Raises ``ClarificationConflict`` past the per-application cap."""
+    key = question_key(question)
+    scope = (Clarification.user_id == user_id, Clarification.application_id == application.id)
     existing = db.scalar(select(Clarification).where(*scope, Clarification.question_key == key))
     if existing is not None:
-        if body.sensitive and not existing.sensitive and existing.status == "pending":
+        if sensitive and not existing.sensitive and existing.status == "pending":
             existing.sensitive = True
             existing.reason = "sensitive"
             existing.suggestion = None
             existing.citations = []
-            db.commit()
-        return _out(existing, job)
+        return existing, False
     count = db.scalar(select(func.count()).select_from(Clarification).where(*scope))
     if count >= _MAX_QUESTIONS:
         raise ClarificationConflict(f"An application can have up to {_MAX_QUESTIONS} questions.")
 
-    credential = grounding.is_credential_question(body.question)
-    sensitive = credential or body.sensitive or grounding.is_sensitive(body.question)
+    credential = grounding.is_credential_question(question)
+    sensitive = credential or sensitive or grounding.is_sensitive(question)
     reason = "credential" if credential else "sensitive" if sensitive else "review"
     suggestion, citations = None, []
-    if not credential and salary.is_salary_expectation(body.question):
+    if not credential and salary.is_salary_expectation(question):
         # Pay is per role: answered from the posting and the user's minimum, never from AI,
         # and kept out of the shared answer library (sensitive).
         drafted = salary.suggest(job, get_profile(db, user_id))
@@ -132,7 +135,7 @@ def add_question(
     item = Clarification(
         user_id=user_id,
         application_id=application.id,
-        question=body.question,
+        question=question,
         question_key=key,
         sensitive=sensitive,
         reason=reason,
@@ -140,6 +143,24 @@ def add_question(
         citations=citations,
     )
     db.add(item)
+    db.flush()
+    return item, True
+
+
+def add_question(
+    db: Session, user_id: uuid.UUID, application_id: uuid.UUID, body: QuestionIn
+) -> ClarificationOut:
+    try:
+        application = lock_application(db, user_id, application_id)
+    except ApplicationNotFound as exc:
+        raise ClarificationNotFound from exc
+    if application.submitted_at is not None:
+        raise ClarificationConflict("This application has already been submitted.")
+    job = db.get(Job, application.job_id)
+    item, created = ask(db, user_id, application, job, body.question, sensitive=body.sensitive)
+    if not created:
+        db.commit()
+        return _out(item, job)
     if application.status != "awaiting_answers":
         application.status = "awaiting_answers"
         application.screenshot = None
@@ -164,11 +185,27 @@ async def suggest_answer(
         return _out(item, job)
     revision = item.updated_at
     selected = []
+    suggestion = None
     reason = "insufficient_evidence"
     if not grounding.is_sensitive(job.company):
-        passages = grounding.get_passages(db, user_id, item.question, job.company)
-        if passages:
-            request = grounding.build_request(item.question, job.company, passages)
+        passages = grounding.get_passages(db, user_id, item.question, job)
+        sources = {passage.source for passage in passages}
+        company_question = grounding.company_interest(item.question, job.company)
+        from_profile = "candidate" in sources
+        if passages and (not company_question or {"candidate", "employer"} <= sources):
+            instructions = db.scalar(
+                select(AutomationSettings.application_instructions).where(
+                    AutomationSettings.user_id == user_id
+                )
+            )
+            guidance = grounding.safe_guidance(instructions or [])
+            request = (
+                grounding.build_profile_request(item.question, job, passages, guidance=guidance)
+                if from_profile
+                else grounding.build_request(
+                    item.question, job.company, passages, guidance=guidance
+                )
+            )
             try:
                 routed = await router.run(db, user_id, request)
             except NoProviderConfiguredError:
@@ -176,15 +213,23 @@ async def suggest_answer(
             except AIUnavailableError:
                 reason = "provider_unavailable"
             else:
-                selected = grounding.verified_passages(routed.result.output, passages)
-                if selected:
-                    reason = "grounded"
+                if from_profile:
+                    suggestion, selected = grounding.verified_profile_draft(
+                        routed.result.output, passages, needs_employer=company_question
+                    )
+                    if suggestion:
+                        reason = "drafted_for_review"
+                else:
+                    selected = grounding.verified_passages(routed.result.output, passages)
+                    if selected:
+                        suggestion = " ".join(p.text for p in selected)
+                        reason = "grounded"
 
     # The router commits usage records. Reload under a lock before storing a suggestion.
     item, job = _get(db, user_id, item_id, lock=True)
     if item.status == "pending" and item.updated_at == revision and not item.sensitive:
         item.reason = reason
-        item.suggestion = " ".join(p.text for p in selected) or None
+        item.suggestion = suggestion
         item.citations = [{"label": p.label, "quote": p.text} for p in selected]
     db.commit()
     return _out(item, job)

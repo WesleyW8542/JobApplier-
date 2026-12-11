@@ -71,9 +71,8 @@ def detect(url: str | None) -> Target | None:
         if len(segments) >= 3 and segments[1] == "jobs" and _GREENHOUSE_ID.fullmatch(segments[2]):
             board = segments[0].lower()
             if _SEGMENT.fullmatch(board):
-                return Target(
-                    "greenhouse", canonical, f"https://{canonical}/{board}/jobs/{segments[2]}", board
-                )
+                url = f"https://{canonical}/{board}/jobs/{segments[2]}"
+                return Target("greenhouse", canonical, url, board)
         return None
 
     if host in _LEVER_HOSTS:
@@ -85,9 +84,7 @@ def detect(url: str | None) -> Target | None:
     if host == "jobs.ashbyhq.com":
         if len(segments) >= 2 and segments[2:] in ([], ["application"]):
             org, posting = segments[0], segments[1]
-            return Target(
-                "ashby", host, f"https://{host}/{org}/{posting}/application", org
-            )
+            return Target("ashby", host, f"https://{host}/{org}/{posting}/application", org)
         return None
 
     if _WORKDAY_HOST.fullmatch(host):

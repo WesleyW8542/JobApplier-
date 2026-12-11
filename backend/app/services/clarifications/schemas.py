@@ -43,6 +43,7 @@ class ClarificationOut(BaseModel):
         "provider_setup",
         "provider_unavailable",
         "grounded",
+        "drafted_for_review",
         "salary",
     ]
     suggestion: str | None

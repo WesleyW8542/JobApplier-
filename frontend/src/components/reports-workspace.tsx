@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 
 type NotificationSettings = {
   daily_report: boolean;
+  report_interval_hours: number | null;
   report_hour: number;
   timezone: string;
   email_delivery: boolean;
@@ -21,7 +22,7 @@ type SettingsStatus = {
 
 type ReportSummary = {
   id: string;
-  kind: "daily" | "urgent";
+  kind: "daily" | "summary" | "urgent";
   subject: string;
   period_start: string;
   period_end: string;
@@ -64,6 +65,7 @@ function SettingsForm({ status, onSaved }: { status: SettingsStatus; onSaved: ()
         method: "PUT",
         body: JSON.stringify({
           daily_report: form.daily_report,
+          report_interval_hours: form.report_interval_hours,
           report_hour: form.report_hour,
           timezone: form.timezone,
           email_delivery: form.email_delivery,
@@ -82,36 +84,55 @@ function SettingsForm({ status, onSaved }: { status: SettingsStatus; onSaved: ()
   return (
     <form onSubmit={save} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="font-semibold text-slate-900">Delivery</h2>
-      <label className="flex items-center gap-2 text-sm font-medium text-slate-900">
-        <input type="checkbox" checked={form.daily_report} onChange={(e) => set("daily_report", e.target.checked)} />
-        Daily report
+      <label className="block text-sm font-medium text-slate-900">
+        Summary schedule
+        <select
+          className="mt-1 block rounded-md border border-slate-300 px-2 py-1 text-sm"
+          value={!form.daily_report ? "off" : form.report_interval_hours ?? "daily"}
+          onChange={(event) => {
+            const value = event.target.value;
+            setForm((previous) => ({
+              ...previous,
+              daily_report: value !== "off",
+              report_interval_hours: value === "off" || value === "daily" ? null : Number(value),
+            }));
+          }}
+        >
+          <option value="off">Off</option>
+          <option value="daily">Daily</option>
+          {Array.from({ length: 11 }, (_, index) => index + 2).map((hours) => (
+            <option key={hours} value={hours}>Every {hours} hours</option>
+          ))}
+        </select>
       </label>
-      <div className="flex flex-wrap gap-4">
-        <label className="block text-sm text-slate-700">
-          Hour
-          <select
-            className="mt-1 block rounded-md border border-slate-300 px-2 py-1 text-sm"
-            value={form.report_hour}
-            onChange={(e) => set("report_hour", Number(e.target.value))}
-          >
-            {Array.from({ length: 24 }, (_, h) => (
-              <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Time zone
-          <select
-            className="mt-1 block max-w-xs rounded-md border border-slate-300 px-2 py-1 text-sm"
-            value={form.timezone}
-            onChange={(e) => set("timezone", e.target.value)}
-          >
-            {Array.from(new Set(["UTC", form.timezone, ...zones()])).map((z) => (
-              <option key={z} value={z}>{z}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {form.daily_report && !form.report_interval_hours && (
+        <div className="flex flex-wrap gap-4">
+          <label className="block text-sm text-slate-700">
+            Hour
+            <select
+              className="mt-1 block rounded-md border border-slate-300 px-2 py-1 text-sm"
+              value={form.report_hour}
+              onChange={(e) => set("report_hour", Number(e.target.value))}
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm text-slate-700">
+            Time zone
+            <select
+              className="mt-1 block max-w-xs rounded-md border border-slate-300 px-2 py-1 text-sm"
+              value={form.timezone}
+              onChange={(e) => set("timezone", e.target.value)}
+            >
+              {Array.from(new Set(["UTC", form.timezone, ...zones()])).map((z) => (
+                <option key={z} value={z}>{z}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       <label className="flex items-center gap-2 text-sm text-slate-900">
         <input type="checkbox" checked={form.urgent_alerts} onChange={(e) => set("urgent_alerts", e.target.checked)} />
         Alert me about applications to review, questions, and recruitment updates (at most once an hour)
@@ -166,8 +187,12 @@ export function ReportsWorkspace() {
       .catch((err: Error) => {
         if (!controller.signal.aborted) setError(err.message);
       });
-    return () => controller.abort();
-  }, [refresh]);
+    const timer = window.setTimeout(reload, 30_000);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [refresh, reload]);
 
   async function show(id: string | null) {
     setError("");
@@ -192,7 +217,7 @@ export function ReportsWorkspace() {
         <section className="rounded-xl border border-slate-200 bg-white p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-semibold text-slate-900">History</h2>
-            <button type="button" className={buttonStyle} onClick={() => show(null)}>Preview today</button>
+            <button type="button" className={buttonStyle} onClick={() => show(null)}>Preview summary</button>
           </div>
           {items.length === 0 ? (
             <p className="text-sm text-slate-700">No reports yet. They appear here once the worker builds them.</p>
@@ -205,7 +230,7 @@ export function ReportsWorkspace() {
                       {r.subject}
                     </span>
                     <span className="text-xs text-slate-500">
-                      {when(r.created_at)} · {r.kind === "urgent" ? "Alert" : "Daily"} · {DELIVERY_LABEL[r.delivery]}
+                      {when(r.created_at)} · {r.kind === "urgent" ? "Alert" : "Summary"} · {DELIVERY_LABEL[r.delivery]}
                     </span>
                     {r.delivery_error && <span className="block text-xs text-rose-700">{r.delivery_error}</span>}
                   </button>
@@ -223,7 +248,7 @@ export function ReportsWorkspace() {
             <pre className="whitespace-pre-wrap break-words font-mono text-sm text-slate-800">{open.body_text}</pre>
           </>
         ) : (
-          <p className="text-sm text-slate-700">Pick a report, or preview what today’s would say.</p>
+          <p className="text-sm text-slate-700">Pick a report or preview a summary.</p>
         )}
       </section>
     </div>

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Start application automation from one button and save instructions for AI-drafted answers.
+
+- Schedule application summaries every few hours from the Reports page.
+
+- Keep Autonomous submissions within the shared daily limit and recheck mode before sending.
+
+- Show an in-app approval alert for ready application previews in Review mode.
+
+- Fix password confirmation when saving Review mode.
+
+- Simplify workspace navigation and group setup tools on a Settings page.
+
+- Draft open-ended answers from confirmed résumé experience and the employer’s job posting.
+
 - Guide users through Gmail setup with the exact callback URL and a configuration recheck.
 
 - Offer Gmail for new mailbox connections. Preserve access to disconnect existing Outlook mailboxes.

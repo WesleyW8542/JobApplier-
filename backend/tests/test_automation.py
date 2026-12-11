@@ -16,6 +16,7 @@ from app.services.automation.tasks import TaskError, WorkerContext
 from app.worker import run_one, run_pending
 from tests.conftest import ORIGIN, make_client, register
 from tests.test_ai_api import _fake_router
+from tests.test_jobs_api import add
 from tests.test_matches_api import handler, setup_user
 
 H = {"Origin": ORIGIN}
@@ -250,7 +251,7 @@ def test_ai_scoring_without_a_provider_fails_without_retrying(app, client):
     assert len(ai) == 1 and ai[0]["state"] == "failed" and ai[0]["attempts"] == 1
 
 
-def test_drafts_stop_at_the_local_preview_and_are_never_submitted(app, client):
+def test_drafts_stop_at_the_preview_and_are_never_submitted(app, client):
     setup_user(client)
     client.put("/api/jobs/preferences", json={"min_score": 0}, headers=H)
     enable(client, prepare_drafts=True, drafts_daily_limit=1)
@@ -259,7 +260,7 @@ def test_drafts_stop_at_the_local_preview_and_are_never_submitted(app, client):
 
     drafts = [t for t in client.get("/api/automation/tasks").json() if t["kind"] == "prepare_draft"]
     assert len(drafts) == 1 and drafts[0]["state"] == "succeeded", drafts
-    assert drafts[0]["result"]["status"] in {"needs_review", "preview_ready"}
+    assert drafts[0]["result"]["status"] in {"needs_review", "awaiting_answers", "preview_ready"}
     with app.state.sessionmaker() as db:
         statuses = list(db.scalars(select(Application.status)))
     assert len(statuses) == 1 and "submitted" not in statuses
@@ -332,6 +333,45 @@ def test_status_settings_and_run_now(client, app):
         service.heartbeat(db, "test-worker")
     status = client.get("/api/automation/status").json()
     assert status["worker_online"] is True and status["task_counts"] == {"queued": 1}
+
+
+def test_start_applying_uses_saved_mode_and_queues_one_run(client, app):
+    register(client, "start@example.org")
+    path = "/api/automation/start"
+    body = {"application_instructions": ["Keep answers concise."]}
+    assert client.post(path, headers=H, json=body).status_code == 409
+    assert client.put("/api/automation/mode", headers=H, json={"mode": "review"}).status_code == 200
+    assert client.post(path, headers=H, json=body).status_code == 409
+    add(client, "greenhouse")
+
+    response = client.post(path, headers=H, json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["queued"]
+    assert not client.post(path, headers=H, json=body).json()["queued"]
+    status = client.get("/api/automation/status").json()
+    assert status["operating_mode"] == "review"
+    assert status["settings"]["enabled"] and status["settings"]["prepare_drafts"]
+    assert status["settings"]["application_instructions"] == body["application_instructions"]
+    assert [task["kind"] for task in client.get("/api/automation/tasks").json()] == ["discover"]
+
+    with make_client(app) as other:
+        register(other, "other-start@example.org")
+        assert (
+            other.get("/api/automation/status").json()["settings"]["application_instructions"] == []
+        )
+        assert (
+            other.put(
+                "/api/automation/instructions",
+                headers=H,
+                json={"application_instructions": ["Use two sentences."]},
+            ).status_code
+            == 204
+        )
+
+    assert (
+        client.get("/api/automation/status").json()["settings"]["application_instructions"]
+        == body["application_instructions"]
+    )
 
 
 def test_settings_schema_has_no_way_to_turn_on_submission():

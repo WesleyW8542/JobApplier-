@@ -21,6 +21,9 @@ class AutomationSettings(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     auto_ai_score: Mapped[bool] = mapped_column(Boolean, default=False)
     ai_daily_limit: Mapped[int] = mapped_column(Integer, default=10)
     prepare_drafts: Mapped[bool] = mapped_column(Boolean, default=False)
+    application_instructions: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default="[]"
+    )
     drafts_daily_limit: Mapped[int] = mapped_column(Integer, default=5)
     next_discovery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # dry_run | review | autonomous (M17). Changing it needs a recent password check.

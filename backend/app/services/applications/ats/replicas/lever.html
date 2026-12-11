@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Practice copy · Lever application</title>
+<!--
+  A local copy of a Lever application form, built from the public page structure
+  (label-wrapped fields, ✱ markers, "cards" with radios and checkboxes, EEO selects).
+  It runs entirely in the browser: submitting shows a confirmation and sends nothing.
+-->
+<style>
+  body { font: 15px system-ui, sans-serif; color: #1f2937; margin: 0; background: #f8fafc; }
+  .banner { background: #fef3c7; color: #92400e; padding: 8px 16px; font-size: 13px; }
+  main { max-width: 720px; margin: 24px auto; background: #fff; padding: 24px 32px; border-radius: 12px; }
+  ul { list-style: none; padding: 0; }
+  .application-question { margin: 14px 0; display: block; }
+  .application-label { font-weight: 600; margin-bottom: 4px; }
+  .required { color: #b91c1c; margin-left: 4px; }
+  .application-field input[type=text], .application-field input[type=email], textarea, select { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  .error-message { color: #b91c1c; font-size: 13px; }
+  #btn-submit { padding: 10px 20px; border-radius: 6px; border: 0; background: #0f172a; color: #fff; }
+</style>
+<div class="banner">Practice copy of a Lever application form. Nothing here is sent to an employer.</div>
+<main>
+  <h1>Software Engineer Intern, Summer</h1>
+  <form id="application-form" novalidate>
+    <h4>Submit your application</h4>
+    <ul>
+      <li class="application-question resume">
+        <label><div class="application-label">Resume/CV<span class="required">✱</span></div>
+          <div class="application-field"><input type="file" id="resume-upload-input" name="resume" required></div></label></li>
+      <li><label class="application-question"><div class="application-label">Full name<span class="required">✱</span></div>
+        <div class="application-field"><input type="text" name="name" required></div></label></li>
+      <li><label class="application-question"><div class="application-label">Email<span class="required">✱</span></div>
+        <div class="application-field"><input type="email" name="email" required></div></label></li>
+      <li><label class="application-question"><div class="application-label">Phone<span class="required">✱</span></div>
+        <div class="application-field"><input type="text" name="phone" required></div></label></li>
+      <li><label class="application-question"><div class="application-label">Current location</div>
+        <div class="application-field"><input type="text" id="location-input" name="location"></div></label></li>
+      <li><label class="application-question"><div class="application-label">Current company<span class="required">✱</span></div>
+        <div class="application-field"><input type="text" name="org" required></div></label></li>
+    </ul>
+    <h4>Links</h4>
+    <ul>
+      <li><label class="application-question"><div class="application-label">LinkedIn URL</div>
+        <div class="application-field"><input type="text" name="urls[LinkedIn]"></div></label></li>
+      <li><label class="application-question"><div class="application-label">GitHub URL</div>
+        <div class="application-field"><input type="text" name="urls[GitHub]"></div></label></li>
+      <li><label class="application-question"><div class="application-label">Portfolio URL</div>
+        <div class="application-field"><input type="text" name="urls[Portfolio]"></div></label></li>
+    </ul>
+    <h4>Additional questions</h4>
+    <ul>
+      <li class="application-question custom-question">
+        <div class="application-label"><div class="text">Are you authorized to work in the United States?<span class="required">✱</span></div></div>
+        <div class="application-field"><ul>
+          <li><label><input type="radio" name="cards[c1][field0]" value="Yes" required>Yes</label></li>
+          <li><label><input type="radio" name="cards[c1][field0]" value="No" required>No</label></li>
+        </ul></div></li>
+      <li class="application-question custom-question">
+        <div class="application-label"><div class="text">Will you now or in the future require visa sponsorship?<span class="required">✱</span></div></div>
+        <div class="application-field"><ul>
+          <li><label><input type="radio" name="cards[c1][field1]" value="Yes" required>Yes</label></li>
+          <li><label><input type="radio" name="cards[c1][field1]" value="No" required>No</label></li>
+        </ul></div></li>
+      <li class="application-question custom-question">
+        <div class="application-label"><div class="text">Please acknowledge that the information you provided is accurate.<span class="required">✱</span></div></div>
+        <div class="application-field"><label><input type="checkbox" name="cards[c2][field0]" required>I acknowledge</label></div></li>
+    </ul>
+    <h4>U.S. Equal Employment Opportunity information</h4>
+    <ul>
+      <li class="application-question"><div class="application-label">Gender</div>
+        <div class="application-field"><select name="eeo[gender]"><option value="">Select ...</option><option>Male</option><option>Female</option><option>Decline to self-identify</option></select></div></li>
+      <li class="application-question"><div class="application-label">Race</div>
+        <div class="application-field"><select name="eeo[race]"><option value="">Select ...</option><option>Asian</option><option>White</option><option>Two or More Races</option><option>Decline to self-identify</option></select></div></li>
+      <li class="application-question"><div class="application-label">Veteran status</div>
+        <div class="application-field"><select name="eeo[veteran]"><option value="">Select ...</option><option>I am a veteran</option><option>I am not a veteran</option><option>Decline to self-identify</option></select></div></li>
+    </ul>
+    <div id="h-captcha" class="h-captcha" data-size="invisible"></div>
+    <button type="submit" class="template-btn-submit" id="btn-submit">Submit application</button>
+  </form>
+</main>
+<script>
+  document.getElementById("application-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    document.querySelectorAll(".error-message").forEach((e) => e.remove());
+    const form = event.target;
+    const bad = [];
+    for (const el of form.querySelectorAll("[required]")) {
+      if (el.type === "radio") {
+        if (!form.querySelector(`input[name="${CSS.escape(el.name)}"]:checked`)) bad.push(el);
+      } else if (el.type === "checkbox") {
+        if (!el.checked) bad.push(el);
+      } else if (el.type === "file" ? !el.files.length : !el.value.trim()) {
+        bad.push(el);
+      }
+    }
+    const seen = new Set();
+    for (const el of bad) {
+      const li = el.closest("li.application-question, .application-question");
+      if (seen.has(li)) continue;
+      seen.add(li);
+      const error = document.createElement("div");
+      error.className = "error-message";
+      error.textContent = "This field is required";
+      li.appendChild(error);
+    }
+    if (bad.length) return;
+    document.querySelector("main").innerHTML =
+      "<h2>Application submitted!</h2><p>Thanks for applying. (Practice copy: nothing was sent.)</p>";
+  });
+</script>
+</html>

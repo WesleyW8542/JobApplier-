@@ -2,7 +2,6 @@ import json
 import uuid
 
 import pytest
-from playwright.sync_api import Page
 
 from app.services.ai.base import ProviderKind, ProviderRateLimitedError
 from app.services.clarifications.grounding import Passage, verified_passages
@@ -132,17 +131,67 @@ def test_grounded_answer_and_resume_workflow(client, app, monkeypatch):
         client.get(f"/api/applications/{application['id']}").json()["status"] == "ready_to_resume"
     )
 
-    screenshot = Page.screenshot
-
-    def check_form(page, *args, **kwargs):
-        assert page.get_by_label(QUESTION).input_value() == EVIDENCE
-        return screenshot(page, *args, **kwargs)
-
-    monkeypatch.setattr(Page, "screenshot", check_form)
+    # Resuming runs the employer's form again. Approved answers fill the form's matching
+    # questions (see test_ats); this one isn't on the form, and the copy's own age
+    # question now waits for the user.
     resumed = dry_run(client, application)
-    assert resumed["status"] == "preview_ready"
+    assert resumed["status"] == "awaiting_answers"
     assert resumed["resume_attached"]
-    assert [e["status"] for e in resumed["events"]][-2:] == ["ready_to_resume", "preview_ready"]
+    assert [e["status"] for e in resumed["events"]][-2:] == ["ready_to_resume", "awaiting_answers"]
+
+
+def test_why_company_draft_uses_profile_and_posting_without_notes(client, app):
+    application = prepare(client, app)
+    question = f"Why {application['company']}?"
+    item = ask(client, application, question)
+    assert action(client, item, "suggest").json()["reason"] == "insufficient_evidence"
+
+    experience = "Built and shipped an accessible widget interface."
+    response = client.put(
+        "/api/profile",
+        headers=H,
+        json={
+            "email": "synthetic-private@example.org",
+            "experiences": [
+                {
+                    "title": "Software Intern",
+                    "company": "Widget Studio",
+                    "description": f"{experience} Contact synthetic-private@example.org.",
+                }
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert (
+        client.put(
+            "/api/automation/instructions",
+            headers=H,
+            json={"application_instructions": ["Keep answers concise."]},
+        ).status_code
+        == 204
+    )
+
+    draft = "I want to help build and ship products, building on my accessible widget work."
+
+    def compose(request):
+        context = json.loads(request.untrusted_context)
+        assert context["question"] == question
+        assert context["candidate_guidance"] == ["Keep answers concise."]
+        assert "synthetic-private@example.org" not in request.untrusted_context
+        candidate = next(p for p in context["passages"] if p["text"] == experience)
+        employer = next(p for p in context["passages"] if p["source"] == "employer")
+        return {"answer": draft, "passage_ids": [candidate["id"], employer["id"]]}
+
+    _fake_router(app, {ProviderKind.LOCAL: [compose]})
+    client.put("/api/ai/providers/local", json={"enabled": True, "model": "m"}, headers=H)
+    response = action(client, item, "suggest")
+    assert response.status_code == 200, response.text
+    suggestion = response.json()
+    assert suggestion["status"] == "pending"
+    assert suggestion["reason"] == "drafted_for_review"
+    assert suggestion["suggestion"] == draft
+    assert suggestion["citations"][0]["quote"] == experience
+    assert suggestion["citations"][1]["label"] == f"Job posting · {application['company']}"
 
 
 def test_sensitive_and_user_flagged_questions_stay_manual(client, app):

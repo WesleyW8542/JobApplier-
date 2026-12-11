@@ -60,7 +60,7 @@ function ClarificationCard({
           {!item.sensitive && (
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className={buttonStyle} disabled={busy !== null} onClick={() => act("suggest")}>
-                {busy === "suggest" ? "Drafting…" : "Draft from notes"}
+                {busy === "suggest" ? "Drafting…" : "Draft answer"}
               </button>
               <p className="text-xs text-slate-600">Sends relevant excerpts and this question to your configured AI provider.</p>
             </div>

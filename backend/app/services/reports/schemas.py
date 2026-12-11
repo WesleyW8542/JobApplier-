@@ -10,6 +10,7 @@ class NotificationSettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     daily_report: bool = False
+    report_interval_hours: int | None = Field(default=None, ge=2, le=12)
     report_hour: int = Field(default=8, ge=0, le=23)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     email_delivery: bool = False

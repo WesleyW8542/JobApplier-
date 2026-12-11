@@ -15,6 +15,7 @@ class NotificationSettings(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     __table_args__ = (UniqueConstraint("user_id"),)
 
     daily_report: Mapped[bool] = mapped_column(Boolean, default=False)
+    report_interval_hours: Mapped[int | None] = mapped_column(Integer)
     report_hour: Mapped[int] = mapped_column(Integer, default=8)  # local hour, 0-23
     timezone: Mapped[str] = mapped_column(String(64), default="UTC")  # IANA name
     email_delivery: Mapped[bool] = mapped_column(Boolean, default=False)  # needs SMTP
@@ -32,7 +33,7 @@ class Report(UUIDPrimaryKey, UserOwned, Timestamps, Base):
         Index("ix_reports_user_created", "user_id", "created_at"),
     )
 
-    kind: Mapped[str] = mapped_column(String(10))  # daily | urgent
+    kind: Mapped[str] = mapped_column(String(10))  # daily | summary | urgent
     report_key: Mapped[str] = mapped_column(String(200))
     period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))

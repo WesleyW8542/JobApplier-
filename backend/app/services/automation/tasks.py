@@ -3,8 +3,9 @@
 Rules every handler follows:
 * Work only for the task's own user, and re-check the user's pause flag between steps
   (report tasks only read and summarise, so they don't need automation turned on).
-* Submit only in Autonomous mode, only to the practice portal, within the daily limit (D31);
-  otherwise drafts stop at the local preview (D22), like the manual flow.
+* Submit on its own only in Autonomous mode and within the daily limit; otherwise drafts
+  stop at the preview and wait for the user's approval (``submit_application``). Targets are
+  local copies of the employer's form unless EMPLOYER_SUBMISSION is on (D31, D37).
 * Raise ``TaskError`` with a message safe to show; ``retry`` says whether a retry can help.
 * Results hold counts and ids only, never profile text, credentials or AI output.
 """
@@ -196,6 +197,38 @@ def _fresh(job: Job) -> bool:
     )
 
 
+def _draft_answers(ctx: WorkerContext, db: Session, user_id: uuid.UUID, application_id, mode: str):
+    """Ask the AI to draft answers for the application's open questions from the user's own
+    notes. Drafts are verified quotes (see clarifications.grounding). In Autonomous mode a
+    fully grounded draft for a non-sensitive question is approved; otherwise it waits for
+    the user. Returns how many were approved."""
+    from app.services.clarifications import service as clarifications
+    from app.services.clarifications.schemas import ApprovalIn
+
+    pending = clarifications.list_items(
+        db, user_id, application_id, pending_only=True, limit=12, offset=0
+    )
+    approved = 0
+    for item in pending:
+        if item.sensitive or "\nOptions:" in item.question:
+            continue  # choices and sensitive questions always need the user
+        try:
+            drafted = asyncio.run(
+                clarifications.suggest_answer(db, user_id, item.id, ctx.ai_router)
+            )
+        except clarifications.ClarificationNotFound:
+            continue
+        if mode == "autonomous" and drafted.reason == "grounded" and drafted.suggestion:
+            try:
+                clarifications.resolve(
+                    db, user_id, item.id, ApprovalIn(answer=drafted.suggestion, category="other")
+                )
+                approved += 1
+            except clarifications.ClarificationConflict:
+                continue
+    return approved
+
+
 def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
     prefs = _check_active(db, task.user_id)
     job = _job(db, task)
@@ -208,24 +241,38 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
     matching.ensure_match(db, task.user_id, job)
     if not db.scalar(_recommended(db, task.user_id, eligible_only=True).where(Job.id == job.id)):
         raise TaskError("The posting no longer matches your application preferences.", retry=False)
+    live = ctx.settings.employer_submission
     detail = applications.prepare(db, task.user_id, job.id)
     # A stable request id per task: a retried task doesn't add a second preview event.
     request_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}")
-    detail = applications.dry_run(db, task.user_id, detail.id, request_id, ctx.storage)
-    submitted = False
+    detail = applications.dry_run(db, task.user_id, detail.id, request_id, ctx.storage, live=live)
     prefs = _check_active(db, task.user_id)  # a pause pressed during the preview stops here
     mode = automation_service.effective_mode(prefs, ctx.settings.max_operating_mode.value)
+    if detail.status == "awaiting_answers" and _draft_answers(
+        ctx, db, task.user_id, detail.id, mode
+    ):
+        again = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}:answers")
+        detail = applications.dry_run(db, task.user_id, detail.id, again, ctx.storage, live=live)
+    submitted = False
+    if detail.status == "preview_ready":
+        # Serialize submission reservations so concurrent workers share the same daily cap.
+        prefs = automation_service.get_settings(db, task.user_id, lock=True)
     if (
-        mode == "autonomous"
+        detail.status == "preview_ready"
+        and automation_service.effective_mode(prefs, ctx.settings.max_operating_mode.value)
+        == "autonomous"
+        and prefs.enabled
+        and not prefs.paused
         and prefs.prepare_drafts
         and db.scalar(_recommended(db, task.user_id, eligible_only=True).where(Job.id == job.id))
-        and detail.status == "preview_ready"
         and applications.submissions_today(db, task.user_id) < prefs.submissions_daily_limit
     ):
         submit_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}:submit")
-        detail = applications.submit(
-            db, task.user_id, detail.id, submit_id, ctx.storage, by="automation"
+        detail, queued = applications.request_submit(
+            db, task.user_id, detail.id, submit_id, by="automation"
         )
+        if queued:
+            detail = _submit_requested(ctx, db, task.user_id, detail.id, by="automation")
         submitted = detail.status == "submitted"
     return {
         "job_id": str(job.id),
@@ -233,6 +280,51 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
         "status": detail.status,
         "submitted": submitted,
     }
+
+
+def submit_application(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    """A submission the user approved in Review mode (or Autonomous queued). Needs no
+    automation switch, but the per-user pause holds it and Dry run mode cancels it."""
+    try:
+        application_id = uuid.UUID(str(task.payload.get("application_id")))
+    except ValueError as exc:
+        raise TaskError("This task is missing its application.", retry=False) from exc
+    by = "automation" if task.payload.get("by") == "automation" else "user"
+    detail = _submit_requested(ctx, db, task.user_id, application_id, by=by)
+    return {"application_id": str(detail.id), "status": detail.status}
+
+
+def _submit_requested(
+    ctx: WorkerContext, db: Session, user_id: uuid.UUID, application_id: uuid.UUID, *, by: str
+):
+    prefs = _settings(db, user_id)
+    if prefs is None or prefs.paused:
+        raise TaskError("Automation is paused.", retry=False)
+    mode = automation_service.effective_mode(prefs, ctx.settings.max_operating_mode.value)
+    if mode == "dry_run":
+        applications.cancel_submit(
+            db, user_id, application_id, "Not submitted: you switched to Dry run mode."
+        )
+        raise TaskError("You're in Dry run mode, so nothing was submitted.", retry=False)
+    if by == "automation" and (
+        mode != "autonomous" or not prefs.enabled or not prefs.prepare_drafts
+    ):
+        applications.cancel_submit(
+            db, user_id, application_id, "Automatic submission was turned off. Review this draft."
+        )
+        return applications.get_detail(db, user_id, application_id)
+    try:
+        return applications.perform_submit(
+            db,
+            user_id,
+            application_id,
+            ctx.storage,
+            ctx.vault,
+            live=ctx.settings.employer_submission,
+            by=by,
+        )
+    except applications.ApplicationNotFound as exc:
+        raise TaskError("The application no longer exists.", retry=False) from exc
 
 
 def _when(task: TaskRun, field: str) -> datetime:
@@ -251,7 +343,10 @@ def _deliver(ctx: WorkerContext, db: Session, report) -> None:
 
 
 def daily_report(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
-    report = reports.generate_daily(db, ctx.settings, task.user_id, _when(task, "period_end"))
+    start = _when(task, "period_start") if "period_start" in task.payload else None
+    report = reports.generate_daily(
+        db, ctx.settings, task.user_id, _when(task, "period_end"), period_start=start
+    )
     _deliver(ctx, db, report)
     return {"report_id": str(report.id), "delivery": report.delivery}
 
@@ -290,6 +385,7 @@ HANDLERS: dict[str, Handler] = {
     "match": match,
     "ai_score": ai_score,
     "prepare_draft": prepare_draft,
+    "submit_application": submit_application,
     "daily_report": daily_report,
     "urgent_alert": urgent_alert,
     "email_sync": email_sync,

@@ -1,8 +1,10 @@
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+from app.core.logging import redact
 
 
 class AutomationSettingsIn(BaseModel):
@@ -17,6 +19,25 @@ class AutomationSettingsIn(BaseModel):
     submissions_daily_limit: int = Field(default=3, ge=0, le=10)
 
 
+Instruction = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=240, pattern=r"^[^\r\n]+$"),
+]
+
+
+class ApplicationInstructionsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    application_instructions: list[Instruction] = Field(default_factory=list, max_length=10)
+
+    @field_validator("application_instructions")
+    @classmethod
+    def no_secrets(cls, instructions: list[str]) -> list[str]:
+        if any(redact(line) != line for line in instructions):
+            raise ValueError("Remove credentials from your application instructions.")
+        return instructions
+
+
 class ModeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -25,7 +46,7 @@ class ModeIn(BaseModel):
     acknowledge_autonomous: bool = False
 
 
-class AutomationSettingsOut(AutomationSettingsIn):
+class AutomationSettingsOut(AutomationSettingsIn, ApplicationInstructionsIn):
     model_config = ConfigDict(from_attributes=True)
 
     operating_mode: str
@@ -59,6 +80,7 @@ class AutomationStatus(BaseModel):
     operating_mode: str  # effective: the user's choice, capped by the server
     max_operating_mode: str
     submissions_today: int
+    review_application_id: uuid.UUID | None = None
     task_counts: dict[str, int]
 
 

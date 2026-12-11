@@ -31,7 +31,8 @@ COLLECT = r"""() => {
     const by = el.getAttribute('aria-labelledby');
     if (by) {
       const text = by.split(/\s+/).map((id) => words(document.getElementById(id))).join(' ');
-      if (text.trim()) return { text: text.trim(), el: document.getElementById(by.split(/\s+/)[0]) };
+      const first = document.getElementById(by.split(/\s+/)[0]);
+      if (text.trim()) return { text: text.trim(), el: first };
     }
     if (el.labels && el.labels.length && words(el.labels[0])) {
       return { text: words(el.labels[0]), el: el.labels[0] };
@@ -77,7 +78,8 @@ COLLECT = r"""() => {
     const name = el.getAttribute('name') || el.id || '';
     const type = (el.getAttribute('type') || '').toLowerCase();
     const tagName = el.tagName.toLowerCase();
-    if (['hidden', 'submit', 'button', 'image', 'reset', 'password'].includes(type)) continue;
+    if (tagName === 'input' &&
+      ['hidden', 'submit', 'button', 'image', 'reset', 'password'].includes(type)) continue;
     if (tagName === 'input' && !type && !el.id && !el.name && !el.getAttribute('aria-label')) {
       continue; // a required-value shim next to a custom dropdown
     }
@@ -104,7 +106,9 @@ COLLECT = r"""() => {
       const asked = container(visible[0], optionLabels);
       if (type === 'checkbox' && visible.length === 1) {
         const mine = own(el);
-        const label = asked || mine;
+        // "I have read and consent to the terms" is its own question; "I acknowledge" or
+        // "Yes" needs the question above it.
+        const label = mine && mine.text.split(' ').length > 3 ? mine : (asked || mine);
         out.push({ ref: tag(el), label: label ? label.text : name, kind: 'checkbox',
           required: !!required(visible, label), options: [mine ? mine.text : optionText(el)],
           name });
@@ -130,6 +134,10 @@ COLLECT = r"""() => {
       required: !!required([el], label), options, name });
   }
   document.body.dataset.jaNext = String(next);
+  const at = (item) => document.querySelector(
+    `[data-ja-ref="${item.ref}"], [data-ja-ref="${item.ref}.0"]`);
+  const after = Node.DOCUMENT_POSITION_FOLLOWING;
+  out.sort((a, b) => (at(a).compareDocumentPosition(at(b)) & after ? -1 : 1));
   return out;
 }"""
 
