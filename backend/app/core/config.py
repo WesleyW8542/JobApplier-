@@ -34,13 +34,31 @@ class Settings(BaseSettings):
 
     api_host: str = "127.0.0.1"
     api_port: int = 8000
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
+    )
 
     # Safe default: nothing is ever submitted unless a user explicitly opts in.
     default_operating_mode: OperatingMode = OperatingMode.DRY_RUN
 
-    database_url: str = "postgresql+psycopg://jobapplier:jobapplier@localhost:5432/jobapplier"
-    redis_url: str = "redis://localhost:6379/0"
+    # Defaults match docker-compose.yml / .env.example for local development only.
+    database_url: str = (
+        "postgresql+psycopg://jobapplier:change-me-local-only@127.0.0.1:5432/jobapplier"
+    )
+    redis_url: str = "redis://127.0.0.1:6379/0"
+
+    # --- Sessions (our own app login) ---
+    session_cookie_name: str = "ja_session"
+    session_ttl_hours: int = 24 * 14
+    # Sensitive operations (reveal/export credentials, delete account) need a password
+    # re-entry within this window.
+    reauth_window_minutes: int = 5
+    max_failed_logins: int = 5
+    lockout_minutes: int = 15
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.environment is Environment.PRODUCTION
 
 
 @lru_cache

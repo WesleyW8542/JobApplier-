@@ -8,7 +8,7 @@ dry-run automation exists and **before** autonomous submission is enabled (M17).
 | # | Milestone | Key deliverables | Suggested commit |
 |---|---|---|---|
 | 1 | Project foundation ✅ | Repo layout, FastAPI and Next.js skeletons, core interfaces, docs, compose | `chore: initialize project architecture` |
-| 2 | Auth & profiles | DB models + Alembic, user auth (D2), candidate profile CRUD, isolation tests | `feat: implement candidate profile management` |
+| 2 | Auth & profiles ✅ | DB models + Alembic, user auth (D2), candidate profile CRUD, isolation tests | `feat: implement candidate profile management` |
 | 3 | Documents | Upload with validation, PyMuPDF/python-docx parsing, extraction review UI | `feat: add resume and transcript parsing` |
 | 4 | Knowledge base | Markdown CRUD, Obsidian import, keyword retrieval, answer library | `feat: implement markdown knowledge retrieval` |
 | 5 | AI providers | Router, fallback, budgets; Claude Code, Codex, OpenAI, Anthropic, Gemini adapters; settings page | `feat: add interchangeable AI provider architecture` (+ one per provider) |

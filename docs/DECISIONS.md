@@ -5,12 +5,31 @@ Short ADR log. Status: **Accepted**, **Proposed** (decide at the named milestone
 ### D1 — Monorepo: `frontend/` + `backend/` at repo root — Accepted (M1)
 One repo, two apps, shared `docs/`. Simple for one developer and for AI agents to navigate.
 
-### D2 — Backend owns authentication; frontend is UI-only — Proposed (M2)
-FastAPI issues an httpOnly, `SameSite=Lax` session cookie backed by a server-side
-session table; passwords hashed with argon2id. Next.js calls the API and holds no
-secrets. *Alternative:* Auth.js in Next.js, which would force sharing a JWT secret between Node
-and Python, with two places to get auth wrong. Auth.js (or OAuth "Sign in with Google")
-can still be added later as a login method that hands off to the backend session.
+### D2 — Backend owns authentication; frontend is UI-only — Accepted (M2)
+FastAPI issues an httpOnly, `SameSite=Lax` session cookie holding a random 256-bit token;
+the DB stores only its SHA-256 (`sessions.token_hash`), so a DB leak doesn't yield live
+sessions. Passwords use argon2id (`argon2-cffi`). Server-side sessions over JWTs because
+logout and revocation must work instantly. *Alternative:* Auth.js in Next.js would force sharing
+a JWT secret between Node and Python, with two places to get auth wrong. OAuth logins can later
+hand off to the same backend session.
+- **Same-origin API:** Next.js rewrites `/api/*` to FastAPI, so the cookie is first-party.
+  `proxy.ts` does an optimistic cookie-presence redirect only; the backend authorizes everything.
+- **CSRF:** SameSite=Lax + backend rejects unsafe requests whose `Origin` isn't allowlisted.
+- **Brute force:** 5 failures → 15-minute lockout per account; unknown emails still run argon2
+  so timing doesn't reveal registered emails. Trade-off: an attacker can lock out a known email
+  temporarily; per-IP rate limiting is planned for M17.
+- **Re-authentication:** `POST /api/auth/reauth` + `RecentAuthDep` (5-minute window) is ready for
+  credential reveal and export (M10, M13).
+
+### D12 — Profile writes are full replacement (PUT) — Accepted (M2)
+The profile editor saves the whole document; child lists (education, experience, projects) are
+deleted and re-inserted *for the session user only*, ignoring client-sent IDs. Simpler than
+per-item PATCH and immune to ID-smuggling across users. Revisit if profiles get large or need
+concurrent edits.
+
+### D13 — Use 127.0.0.1, not localhost, for local services — Accepted (M2)
+On Windows, `localhost` resolves to IPv6 `::1` first; Docker publishes IPv4 only, so every new
+DB connection waited ~2 s. Switching to 127.0.0.1 cut the test suite from 73 s to 4 s.
 
 ### D3 — Task queue — Proposed (M14)
 Celery does not officially support Windows, and the local worker *must* run on the

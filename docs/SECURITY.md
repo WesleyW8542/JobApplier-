@@ -26,8 +26,12 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | CORS limited to configured origins | ✅ M1 |
 | Dry-run default mode | ✅ M1 |
 | `.gitignore` for env, uploads, exports, browser state | ✅ M1 |
-| argon2id passwords, httpOnly session cookies, CSRF protection, login rate limit | ⏳ M2 |
-| Recent re-authentication for reveal, export and deletion | ⏳ M2 (mechanism) / M10 (usage) |
+| argon2id passwords, httpOnly session cookies (hashed tokens), server-side revocation | ✅ M2 |
+| CSRF: SameSite=Lax + Origin allowlist on unsafe methods | ✅ M2 |
+| Login lockout (per account) + timing-equalized login | ✅ M2 |
+| Profile input validation (http(s)-only URLs, bounded lengths and lists) | ✅ M2 |
+| Cross-user isolation tests (`tests/test_isolation.py`) | ✅ M2 (extended each milestone) |
+| Recent re-authentication for reveal, export and deletion | ✅ M2 mechanism (`RecentAuthDep`) / ⏳ M10 usage |
 | Upload validation (type sniffing, size cap, PDF and DOCX only, no macros) | ⏳ M3 |
 | SSRF guard for user-supplied URLs (block private IPs, http/https only) | ⏳ M6 |
 | AI sandbox (restricted cwd, tool allowlist, timeouts, no repo access) | ⏳ M5 |
@@ -35,7 +39,7 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | OAuth token encryption, revocation on disconnect | ⏳ M11 |
 | Sender and domain validation, link allowlists, phishing checks for verification mail | ⏳ M12 |
 | Audit log for sensitive actions | ⏳ M10 |
-| API rate limiting, account deletion, retention settings | ⏳ M17 |
+| Per-IP API rate limiting, account deletion, retention settings, password reset | ⏳ M15–M17 |
 
 ## Pre-commit checklist (every milestone)
 `git status` · `git diff --staged` · search the staged diff for `key|secret|token|password`

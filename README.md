@@ -4,8 +4,8 @@ An AI-assisted job discovery and application platform. It finds recently posted
 jobs, scores them against a candidate's confirmed profile, prepares applications with
 grounded, personalized answers, and asks the candidate whenever it isn't sure.
 
-> **Status: Milestone 1 of 17 (project foundation).** The app shell, backend skeleton
-> and core interfaces exist; features land milestone by milestone. See
+> **Status: Milestone 2 of 17.** Accounts, sign-in and the candidate profile work end to end;
+> features land milestone by milestone. See
 > [docs/ROADMAP.md](docs/ROADMAP.md). Nothing here submits real applications yet.
 
 ## Planned features
@@ -41,16 +41,17 @@ git clone https://github.com/WesleyW8542/JobApplier-.git
 cd JobApplier-
 copy .env.example .env
 
-docker compose up -d                 # Postgres + Redis (needed from Milestone 2)
+docker compose up -d                 # Postgres + Redis
 
 cd backend
 py -3.13 -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
+.\.venv\Scripts\alembic upgrade head                      # create tables
 .\.venv\Scripts\python -m uvicorn app.main:app --reload    # http://localhost:8000/api/docs
 
 cd ..\frontend
 npm install
-npm run dev                          # http://localhost:3000
+npm run dev                          # http://localhost:3000 → create an account
 ```
 
 ## Testing
@@ -67,4 +68,4 @@ never bypassed. Secrets are redacted from logs. See [docs/SECURITY.md](docs/SECU
 and [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Current limitations
-No authentication, persistence or automation yet (Milestones 2+).
+No document parsing, AI or automation yet (Milestones 3+). No password reset yet.

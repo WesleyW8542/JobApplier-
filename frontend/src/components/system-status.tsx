@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { API_BASE_URL, getSystemInfo, type SystemInfo } from "@/lib/api";
+import { getSystemInfo, type SystemInfo } from "@/lib/api";
 
 type State =
   | { kind: "loading" }
@@ -69,7 +69,7 @@ export function SystemStatus() {
 
         {state.kind === "error" && (
           <div className="rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            <p className="font-medium">Can’t reach the backend at {API_BASE_URL}</p>
+            <p className="font-medium">Can’t reach the backend</p>
             <p className="mt-1 text-rose-600">
               Start it with <code className="rounded bg-rose-100 px-1">uvicorn app.main:app --reload</code> in{" "}
               <code className="rounded bg-rose-100 px-1">backend/</code>. ({state.message})

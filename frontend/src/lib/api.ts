@@ -1,5 +1,8 @@
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
+/**
+ * Browser API client. Requests go to same-origin `/api/*`, which Next.js rewrites to
+ * the FastAPI backend (see next.config.ts). The session lives in an httpOnly cookie
+ * that JavaScript can't read.
+ */
 
 export type OperatingMode = "dry_run" | "review" | "autonomous";
 
@@ -10,8 +13,53 @@ export type SystemInfo = {
   components: Record<string, string>;
 };
 
-export async function getSystemInfo(signal?: AbortSignal): Promise<SystemInfo> {
-  const res = await fetch(`${API_BASE_URL}/api/system/info`, { signal, cache: "no-store" });
-  if (!res.ok) throw new Error(`Backend responded ${res.status}`);
-  return res.json();
+export type Me = { id: string; email: string };
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public fieldErrors: Record<string, string> = {},
+  ) {
+    super(message);
+  }
 }
+
+type FastApiValidationError = { loc: (string | number)[]; msg: string };
+
+function parseError(status: number, body: unknown): ApiError {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return new ApiError(status, detail);
+  if (detail && typeof detail === "object" && "message" in detail) {
+    return new ApiError(status, String((detail as { message: unknown }).message));
+  }
+  if (Array.isArray(detail)) {
+    // FastAPI 422: map each error to a dotted field path, e.g. "education.0.end_date".
+    const fields: Record<string, string> = {};
+    for (const e of detail as FastApiValidationError[]) {
+      fields[e.loc.filter((p) => p !== "body").join(".")] = e.msg.replace(/^Value error, /, "");
+    }
+    return new ApiError(status, "Please fix the highlighted fields.", fields);
+  }
+  return new ApiError(status, status >= 500 ? "Server error. Try again." : `Request failed (${status}).`);
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", ...init.headers },
+    });
+  } catch {
+    throw new ApiError(0, "Can’t reach the server. Is the backend running?");
+  }
+  if (res.status === 204) return undefined as T;
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw parseError(res.status, body);
+  return body as T;
+}
+
+export const getSystemInfo = (signal?: AbortSignal) => api<SystemInfo>("/system/info", { signal });

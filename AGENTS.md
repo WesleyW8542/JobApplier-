@@ -24,7 +24,8 @@ Shared instructions for any coding agent (Codex, Claude Code, …) working on Jo
 
 ## Conventions
 - Backend: Python 3.12+, FastAPI, Pydantic v2, ruff (line length 100). Routes stay thin;
-  logic goes in `app/services`. Every private query is scoped by `user_id`.
+  logic goes in `app/services`. Every private query is scoped by `user_id`; private routes use
+  `AuthDep` and get the user from the session, never from the URL. Add an isolation test for each new resource.
 - Frontend: TypeScript strict, App Router, Tailwind, `lucide-react` icons. No fake data in UI:
   show an empty state instead.
 - Conventional commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
@@ -32,6 +33,8 @@ Shared instructions for any coding agent (Codex, Claude Code, …) working on Jo
 ## Commands
 ```powershell
 docker compose up -d                                    # Postgres + Redis
+cd backend;  .\.venv\Scripts\alembic upgrade head        # apply migrations
+cd backend;  .\.venv\Scripts\alembic revision --autogenerate -m "msg"   # after model changes
 cd backend;  .\.venv\Scripts\python -m uvicorn app.main:app --reload
 cd backend;  .\.venv\Scripts\python -m pytest; .\.venv\Scripts\ruff check .
 cd frontend; npm run dev | npm run lint | npm run typecheck | npm run build

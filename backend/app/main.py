@@ -7,13 +7,17 @@ from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app import __version__
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
+from app.core.db import build_engine, build_sessionmaker
 from app.core.logging import configure_logging, request_id_var
 
 logger = logging.getLogger("app.http")
+
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -27,6 +31,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.state.settings = settings
+    app.state.engine = build_engine(settings.database_url)
+    app.state.sessionmaker = build_sessionmaker(app.state.engine)
+
+    @app.middleware("http")
+    async def csrf_origin_check(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # Cookie auth needs CSRF protection. SameSite=Lax already blocks most
+        # cross-site POSTs; additionally reject state-changing requests whose
+        # Origin header names a site we don't trust.
+        if request.method not in SAFE_METHODS:
+            origin = request.headers.get("origin")
+            if origin is not None and origin not in settings.cors_origins:
+                return JSONResponse({"detail": "Cross-site request blocked."}, status_code=403)
+        return await call_next(request)
 
     app.add_middleware(
         CORSMiddleware,

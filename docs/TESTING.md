@@ -8,7 +8,10 @@ cd backend
 .\.venv\Scripts\python -m pytest          # all tests
 .\.venv\Scripts\ruff check .              # lint
 ```
-Tests build the app with `Settings(_env_file=None)`, so a developer's `.env` is never read.
+Requires Postgres (`docker compose up -d`). Tests create a separate `jobapplier_test` database,
+build it with the real Alembic migrations, and truncate tables after each test. Override with
+`TEST_DATABASE_URL`. Settings use `_env_file=None`, so a developer's `.env` is never read.
+Helpers: `make_client(app)` gives an independent browser (own cookies), and `register(client, email)` creates a user.
 
 ## Frontend
 ```powershell
@@ -23,7 +26,8 @@ npm run build
 |---|---|
 | Redaction | Parametrized synthetic secrets must never survive `redact()` |
 | Dedup | Fingerprint equivalence and non-equivalence cases |
-| User isolation (M2+) | Two users; every endpoint returns 404 for the other user's IDs |
+| Auth (M2) | Cookie flags, hashing, lockout, enumeration resistance, CSRF, revocation |
+| User isolation (M2+) | Two clients and users; cross-user reads and writes must fail; client IDs ignored |
 | AI providers (M5) | Fake provider; recorded CLI outputs; no live calls in CI |
 | Automation (M8+) | Local mock ATS sites served by the test suite; Playwright |
 | Email (M11+) | In-memory mock mailbox provider; phishing and lookalike-domain cases |

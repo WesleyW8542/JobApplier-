@@ -1,13 +1,14 @@
 # Database
 
-PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic from M2. **Status: design only, no
-tables exist yet.**
+PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
+**Implemented (M2):** `users`, `sessions`, `candidate_profiles`, `education`, `experiences`,
+`projects`. Everything else below is design.
 
 ## Rules
 - Every private table has `user_id UUID NOT NULL REFERENCES users ON DELETE CASCADE`
   plus an index. Repositories take `user_id` as a required argument; there is no
   "get by id" without it. Isolation tests cover every repository.
-- Primary keys are UUIDv7 (time-ordered). Timestamps are `timestamptz` in UTC.
+- Primary keys are UUIDs (v4 today; v7 when Python's stdlib supports it). Timestamps are `timestamptz` in UTC.
 - Secrets are stored only as ciphertext (`*_ciphertext BYTEA`, plus `key_id`). Never in plain columns.
 - `jobs` is the only shared table (public postings). Per-user state lives in `user_jobs`.
 
@@ -15,11 +16,11 @@ tables exist yet.**
 
 | Table | Milestone | Key columns |
 |---|---|---|
-| `users` | 2 | email (unique), password_hash (argon2id), created_at, deleted_at |
-| `sessions` | 2 | user_id, token_hash, expires_at, last_reauth_at (for sensitive operations) |
-| `candidate_profiles` | 2 | user_id (unique), contact fields, links, work_authorization*, sponsorship*, preferences JSONB |
-| `education`, `experiences`, `projects`, `skills`, `certifications` | 2 | user_id, structured fields, `confirmed bool`, source_document_id |
-| `job_preferences` | 2 | user_id, titles[], keywords, excluded, locations, remote_mode, min_score, max_daily |
+| `users` | 2 ✅ | email (unique, normalized), password_hash (argon2id), failed_login_count, locked_until |
+| `sessions` | 2 ✅ | user_id, token_hash (SHA-256 of cookie token), expires_at, last_reauth_at |
+| `candidate_profiles` | 2 ✅ | user_id (unique), contact, links, work_authorization*, requires_sponsorship*, skills[], certifications[], languages[], preferred_locations[], employment_types[], salary, availability |
+| `education`, `experiences`, `projects` | 2 ✅ | user_id, position (order), structured fields; dates as YYYY-MM |
+| `job_preferences` | 6 | user_id, titles[], keywords, excluded, locations, remote_mode, min_score, max_daily |
 | `documents` | 3 | user_id, kind (resume/transcript/cover/other), storage_key, sha256, mime, size, version |
 | `document_extractions` | 3 | document_id, user_id, extracted JSONB, status (pending/reviewed) |
 | `knowledge_files` | 4 | user_id, path, content, updated_at, (embedding vector later) |
