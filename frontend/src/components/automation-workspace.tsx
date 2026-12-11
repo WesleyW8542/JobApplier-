@@ -224,7 +224,7 @@ function SettingsForm({ initial, onSaved }: { initial: AutomationSettings; onSav
           Prepare application drafts for eligible matches
         </label>
         <p className="text-xs text-slate-600">
-          Drafts are filled on the local practice preview. In Autonomous mode, clean previews are submitted to the
+          Drafts use eligible postings with a verified date in the last 24 hours. In Autonomous mode, clean previews are submitted to the
           practice portal; otherwise they wait for your review.
         </p>
         <label className="block text-sm text-slate-700">

@@ -98,6 +98,9 @@ def add_question(
     except ApplicationNotFound as exc:
         raise ClarificationNotFound from exc
 
+    if application.submitted_at is not None:
+        raise ClarificationConflict("This application has already been submitted.")
+
     key = hashlib.sha256(" ".join(body.question.casefold().split()).encode()).hexdigest()
     scope = (Clarification.user_id == user_id, Clarification.application_id == application_id)
     job = db.get(Job, application.job_id)

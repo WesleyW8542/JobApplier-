@@ -96,12 +96,27 @@ def test_review_mode_submits_to_the_practice_portal_exactly_once(client, app, re
     assert "limit" in client.post(path, json=body, headers=H).json()["detail"]
     client.put("/api/automation/settings", json={"submissions_daily_limit": 3}, headers=H)
 
+    assert client.post("/api/automation/pause", headers=H).is_success
+    paused = client.post(path, json=body, headers=H)
+    assert paused.status_code == 409 and "paused" in paused.json()["detail"]
+    assert client.post("/api/automation/resume", headers=H).is_success
     done = client.post(path, json=body, headers=H)
     assert done.status_code == 200, done.text
     result = done.json()
     assert result["status"] == "submitted" and result["submission_target"] == "practice"
     assert result["submitted_by"] == "user" and result["confirmation_ref"].startswith("PRACTICE-")
 
+    application_path = path.removesuffix("/submit")
+    repeat_preview = client.post(
+        f"{application_path}/dry-run", json={"request_id": str(uuid.uuid4())}, headers=H
+    )
+    assert repeat_preview.json() == result
+    question = client.post(
+        f"/api/clarifications/by-application/{result['id']}",
+        json={"question": "Why this role?"},
+        headers=H,
+    )
+    assert question.status_code == 409
     assert client.post(path, json=body, headers=H).json() == result  # replay
     again = client.post(path, json={**body, "request_id": str(uuid.uuid4())}, headers=H).json()
     assert again["confirmation_ref"] == result["confirmation_ref"]  # never a second submission

@@ -4,6 +4,12 @@
 implemented; the 16–17 batch is awaiting owner review.
 **Next:** see "Beyond the roadmap" in HANDOFF.md.
 
+## Automation readiness
+
+Overview shows the real task queue and account configuration. Scheduled drafting applies
+the user's preferences and requires a verified posting within 24 hours. Employer
+submission is pending an authorized Greenhouse target.
+
 ## Done
 ### Milestone 1: Foundation (commit `af0b799`)
 FastAPI and Next.js skeletons, redacted JSON logging, core contracts (AI, job sources, email),

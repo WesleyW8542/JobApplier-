@@ -17,7 +17,7 @@ from app.services.discovery.sources.greenhouse import GreenhouseAdapter
 from app.services.discovery.sources.jobright import JobrightAdapter, posted_date
 from app.services.discovery.sources.lever import LeverAdapter
 from app.services.discovery.sources.simplify import SimplifyAdapter
-from tests.discovery_fixtures import FakeBoards
+from tests.discovery_fixtures import FakeBoards, greenhouse_jobs, iso
 
 
 def run(coro):
@@ -227,3 +227,36 @@ def test_non_state_preferences_are_left_to_substring_matching():
     from app.services.discovery.places import matches
 
     assert matches("Austin, TX", "Austin") is None
+
+
+def test_greenhouse_checks_publication_date_without_treating_recent_edits_as_new_jobs():
+    board = greenhouse_jobs(1, 2, 3, 4, 5)
+    for job in board["jobs"]:
+        job.pop("first_published")
+        job["updated_at"] = iso(0.25) if job["id"] != 5 else iso(2)
+    details_requested = []
+
+    def transport(request):
+        assert request.method == "GET"
+        assert request.url.host == "boards-api.greenhouse.io"
+        if request.url.path.endswith("/jobs"):
+            return httpx.Response(200, json=board)
+        job_id = int(request.url.path.rsplit("/", 1)[-1])
+        details_requested.append(job_id)
+        if job_id == 3:
+            return httpx.Response(429)
+        return httpx.Response(
+            200,
+            json={"id": job_id, "first_published": iso(0.5) if job_id == 1 else iso(30)},
+        )
+
+    result = run(GreenhouseAdapter(httpx.MockTransport(transport)).fetch_board("examplelabs"))
+    assert details_requested == [1, 2, 3]
+    fresh, updated, *unknown = result.jobs
+    assert (
+        fresh.posted_date_confidence
+        == updated.posted_date_confidence
+        == PostedDateConfidence.VERIFIED
+    )
+    assert updated.posted_at < fresh.posted_at
+    assert all(job.posted_at is None for job in unknown)

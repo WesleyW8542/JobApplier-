@@ -361,7 +361,7 @@ class JobFilters:
     offset: int = 0
 
 
-def _preference_clauses(prefs: JobPreferences, now: datetime) -> list:
+def preference_clauses(prefs: JobPreferences, now: datetime) -> list:
     clauses = []
     if prefs.keywords:
         clauses.append(or_(*[Job.title.ilike(_like(k), escape="\\") for k in prefs.keywords]))
@@ -407,7 +407,7 @@ def list_jobs(
         clauses.append(Job.posted_date_confidence == "verified")
     prefs = get_preferences(db, user_id)
     if f.matches_preferences and prefs is not None:
-        clauses.extend(_preference_clauses(prefs, now))
+        clauses.extend(preference_clauses(prefs, now))
     if f.recommended:
         clauses.append(JobMatch.score >= (prefs.min_score if prefs else 60))
         clauses.append(JobMatch.eligibility_status != "ineligible")

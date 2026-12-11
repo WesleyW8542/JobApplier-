@@ -152,6 +152,16 @@ user id in the join condition. The frontend calls `POST /api/matches/refresh` be
   - Résumé experience and projects: `documents/entries.py`, with
     `POST /api/documents/{id}/extract` to read a file again.
 
+## Automation readiness and live integration
+
+- Start the worker from backend with `.\.venv\Scripts\python -m app.worker`. Overview shows
+  the latest worker heartbeat and links to Automation, AI Providers and Email Connections.
+- Automated drafts use the last 24 hours of verified posting dates and the user's job
+  preferences. Untimestamped jobs remain available in manual discovery.
+- Greenhouse is the first candidate for live integration. Identify an employer-authorized
+  board or sandbox and obtain its Job Board API credentials before enabling live sends.
+  The unfinished ATS prototype is separate from the practice submit flow.
+
 ## Beyond the roadmap (needs the owner's decision)
 1. **Employer submission:** a real ATS adapter (Greenhouse/Lever/Ashby). Needs the owner's
    explicit authorization, each portal's terms, and per-portal tests (D31).

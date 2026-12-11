@@ -394,3 +394,17 @@ CAPTCHA, MFA, a rate limit or a rejected login. The mock portal lives in memory,
 start of a new backend process resets its server-side accounts.
 
 [Playwright authentication and storage state](https://playwright.dev/python/docs/auth)
+
+
+### Automation freshness and Greenhouse submission discovery
+
+The worker considers a posting for automated drafting only if the employer/source supplied
+a verified publication timestamp within the last 24 hours. First-seen and updated dates
+remain separate. The worker also checks user filters, current eligibility and minimum score
+before working on a queued draft. The Greenhouse adapter checks up to 20 public job-detail
+records per board refresh when a recently edited listing omits its publication date.
+
+Greenhouse advertises unauthenticated board reads and requires a Job Board API key for
+documented application POSTs. The practice submission flow remains the default until an
+employer-authorized board or sandbox can be used to validate an integration.
+[Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html#submit-an-application)

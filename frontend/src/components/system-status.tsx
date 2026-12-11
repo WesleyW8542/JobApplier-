@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import { getSystemInfo, type SystemInfo } from "@/lib/api";
 
@@ -17,16 +18,25 @@ const COMPONENT_LABELS: Record<string, string> = {
   email: "Email",
 };
 
+const SETUP_LINKS: Record<string, string> = {
+  task_queue: "/automation",
+  ai_providers: "/providers",
+  email: "/email",
+};
+
 function StatusDot({ status }: { status: string }) {
+  const healthy = ["ok", "configured", "connected"].includes(status);
   const color =
-    status === "ok" ? "bg-emerald-500" : status === "not_configured" ? "bg-slate-300" : "bg-rose-500";
+    healthy ? "bg-emerald-500" : status === "unavailable" ? "bg-rose-500" : "bg-amber-500";
   return <span className={`size-2 rounded-full ${color}`} aria-hidden />;
 }
 
 function statusText(status: string) {
   if (status === "ok") return "Operational";
   if (status === "not_configured") return "Not configured";
-  return status;
+  if (status === "reconnect") return "Reconnect required";
+  if (status === "offline") return "Worker offline";
+  return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 export function SystemStatus() {
@@ -81,7 +91,9 @@ export function SystemStatus() {
           <ul className="divide-y divide-slate-100">
             {Object.entries(state.info.components).map(([key, status]) => (
               <li key={key} className="flex items-center justify-between py-2.5 text-sm">
-                <span className="text-slate-700">{COMPONENT_LABELS[key] ?? key}</span>
+                <span className="text-slate-700">{SETUP_LINKS[key] ? (
+                    <Link className="hover:underline" href={SETUP_LINKS[key]}>{COMPONENT_LABELS[key]}</Link>
+                  ) : COMPONENT_LABELS[key] ?? key}</span>
                 <span className="inline-flex items-center gap-2 text-slate-500">
                   <StatusDot status={status} />
                   {statusText(status)}

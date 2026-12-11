@@ -177,6 +177,9 @@ def dry_run(
     storage: FileStorage,
 ) -> ApplicationDetail:
     application = lock_application(db, user_id, application_id)
+    if application.submitted_at is not None:
+        db.commit()
+        return get_detail(db, user_id, application_id)
     prior = db.scalar(
         select(ApplicationEvent.id).where(
             ApplicationEvent.user_id == user_id,
@@ -255,7 +258,7 @@ def submit(
             ApplicationEvent.request_id == request_id,
         )
     )
-    if replay is not None or application.status == "submitted":
+    if replay is not None or application.submitted_at is not None:
         db.commit()
         return get_detail(db, user_id, application_id)
     if application.status != "preview_ready" or application.missing_fields:

@@ -13,7 +13,7 @@ import asyncio
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
@@ -89,7 +89,7 @@ def _recommended(db: Session, user_id: uuid.UUID, *, eligible_only: bool):
     prefs = discovery.get_preferences(db, user_id)
     threshold = prefs.min_score if prefs else 60
     statuses = ["eligible"] if eligible_only else ["eligible", "needs_review"]
-    return (
+    query = (
         select(JobMatch)
         .join(Job, Job.id == JobMatch.job_id)
         .where(
@@ -102,6 +102,15 @@ def _recommended(db: Session, user_id: uuid.UUID, *, eligible_only: bool):
         )
         .order_by(JobMatch.score.desc(), JobMatch.id)
     )
+    if eligible_only:
+        now = queue.now()
+        query = query.where(
+            Job.posted_date_confidence == "verified",
+            Job.posted_at.between(now - timedelta(hours=24), now),
+        )
+        if prefs is not None:
+            query = query.where(*discovery.preference_clauses(prefs, now))
+    return query
 
 
 def match(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
@@ -177,9 +186,28 @@ def ai_score(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
     return {"job_id": str(job.id), "score": m.score, "ai_score": m.ai_score}
 
 
+def _fresh(job: Job) -> bool:
+    now = queue.now()
+    return (
+        job.status == "open"
+        and job.posted_date_confidence == "verified"
+        and job.posted_at is not None
+        and now - timedelta(hours=24) <= job.posted_at <= now
+    )
+
+
 def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
-    _check_active(db, task.user_id)
+    prefs = _check_active(db, task.user_id)
     job = _job(db, task)
+    if not prefs.prepare_drafts:
+        raise TaskError("Automatic draft preparation is turned off.", retry=False)
+    if not _fresh(job):
+        raise TaskError(
+            "The posting is closed or lacks a verified date in the last 24 hours.", retry=False
+        )
+    matching.ensure_match(db, task.user_id, job)
+    if not db.scalar(_recommended(db, task.user_id, eligible_only=True).where(Job.id == job.id)):
+        raise TaskError("The posting no longer matches your application preferences.", retry=False)
     detail = applications.prepare(db, task.user_id, job.id)
     # A stable request id per task: a retried task doesn't add a second preview event.
     request_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}")
@@ -189,6 +217,8 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
     mode = automation_service.effective_mode(prefs, ctx.settings.max_operating_mode.value)
     if (
         mode == "autonomous"
+        and prefs.prepare_drafts
+        and db.scalar(_recommended(db, task.user_id, eligible_only=True).where(Job.id == job.id))
         and detail.status == "preview_ready"
         and applications.submissions_today(db, task.user_id) < prefs.submissions_daily_limit
     ):

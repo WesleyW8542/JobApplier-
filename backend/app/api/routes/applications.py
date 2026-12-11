@@ -65,6 +65,8 @@ def submit_application(
 ) -> ApplicationDetail:
     """Review mode: submit one reviewed preview to the practice portal."""
     prefs = automation.get_settings(db, ctx.user.id)
+    if settings.automation_paused or prefs.paused:
+        raise HTTPException(409, "Automation is paused. Resume it before submitting.")
     if automation.effective_mode(prefs, settings.max_operating_mode.value) == "dry_run":
         raise HTTPException(409, "You're in Dry run mode. Switch to Review mode on Automation.")
     if service.submissions_today(db, ctx.user.id) >= prefs.submissions_daily_limit:

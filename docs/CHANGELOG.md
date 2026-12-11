@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Show the worker heartbeat and the signed-in user's AI and mailbox configuration on Overview.
+- Restrict automatically prepared applications to eligible jobs with verified posting dates
+  within the past 24 hours. Recheck freshness and preferences as queued work runs.
+- Look up publication dates using the Greenhouse job detail API for recently edited listings.
+- Honor the emergency pause when submitting from a reviewed practice preview.
+
 - **Simpler AI Providers page:** "Log in with Claude" / "Log in with ChatGPT" connect your
   plan through the official Claude Code or Codex sign-in, found automatically even when
   only an editor extension installed it. A slider sets how much AI the app may use each

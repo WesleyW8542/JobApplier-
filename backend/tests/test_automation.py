@@ -336,3 +336,32 @@ def test_status_settings_and_run_now(client, app):
 
 def test_settings_schema_has_no_way_to_turn_on_submission():
     assert "submit" not in " ".join(AutomationSettingsIn.model_fields)
+
+
+def test_automated_drafts_require_a_verified_posting_in_the_last_day(app, client):
+    from app.models.jobs import Job
+
+    setup_user(client)
+    client.put("/api/jobs/preferences", json={"min_score": 0}, headers=H)
+    enable(client, prepare_drafts=True)
+    uid = user_id(app, "ada@example.com")
+    with app.state.sessionmaker() as db:
+        jobs = {job.title: job for job in db.scalars(select(Job))}
+        fresh = jobs["Software Engineer Intern"]
+        job_id = fresh.id
+        now = queue.now()
+        fresh.posted_at = now - timedelta(hours=1)
+        jobs["Data Engineer Intern"].posted_at = now - timedelta(hours=25)
+        jobs["Senior Accountant"].posted_date_confidence = "inferred"
+        queue.enqueue(db, uid, "match", "test:freshness")
+        db.commit()
+        task = queue.claim(db, 60)
+        assert tasks.match(ctx_for(app), db, task)["drafts_queued"] == 1
+        queued = db.scalars(select(TaskRun).where(TaskRun.kind == "prepare_draft")).one()
+        assert queued.payload["job_id"] == str(job_id)
+        fresh.posted_at = now - timedelta(hours=25)
+        db.commit()
+        with pytest.raises(TaskError, match="last 24 hours") as err:
+            tasks.prepare_draft(ctx_for(app), db, queued)
+        assert err.value.retry is False
+        assert db.scalar(select(Application)) is None

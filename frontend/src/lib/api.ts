@@ -68,7 +68,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-export const getSystemInfo = (signal?: AbortSignal) => api<SystemInfo>("/system/info", { signal });
+export const getSystemInfo = (signal?: AbortSignal) => api<SystemInfo>("/system/readiness", { signal });
 
 /** Like `api`, for endpoints that return a file. Errors are parsed the same way. */
 export async function apiBlob(path: string, init: RequestInit = {}): Promise<{ blob: Blob; filename: string }> {

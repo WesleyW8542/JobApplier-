@@ -36,7 +36,7 @@ def handler(request: httpx.Request) -> httpx.Response:
         {
             **p,
             "company_name": "Example Labs",
-            "first_published": iso(1),
+            "first_published": iso(0),
             "absolute_url": f"https://job-boards.greenhouse.io/examplelabs/jobs/{p['id']}",
         }
         for p in POSTINGS
