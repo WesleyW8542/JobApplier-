@@ -48,7 +48,9 @@ export function ProvidersManager() {
   }
 
   async function saveSettings(next: AISettings) {
-    setSettings(await api<AISettings>("/ai/settings", { method: "PUT", body: JSON.stringify(next) }));
+    // Only the fallback switches: the usage slider is saved by the panel above.
+    const body = { allow_fallback: next.allow_fallback, allow_paid_fallback: next.allow_paid_fallback };
+    setSettings(await api<AISettings>("/ai/settings", { method: "PUT", body: JSON.stringify(body) }));
   }
 
   if (error) return <p className="text-sm text-rose-600">{error}</p>;
@@ -111,7 +113,7 @@ function FallbackSettings({ settings, onChange }: { settings: AISettings; onChan
         <input
           type="checkbox"
           checked={settings.allow_fallback}
-          onChange={(e) => onChange({ allow_fallback: e.target.checked, allow_paid_fallback: e.target.checked && settings.allow_paid_fallback })}
+          onChange={(e) => onChange({ ...settings, allow_fallback: e.target.checked, allow_paid_fallback: e.target.checked && settings.allow_paid_fallback })}
           className="mt-0.5 size-4 rounded border-slate-300 text-indigo-600"
         />
         <span>

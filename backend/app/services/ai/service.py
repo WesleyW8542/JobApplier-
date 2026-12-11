@@ -5,6 +5,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -27,20 +28,51 @@ def _purpose(provider: str) -> str:
 # --- settings -----------------------------------------------------------------------
 
 
+def daily_cap(settings: Settings, prefs: AISettings) -> int:
+    """Requests per day the user's usage slider allows (at least one)."""
+    return max(1, settings.ai_daily_request_budget * prefs.daily_budget_percent // 100)
+
+
+def requests_today(db: Session, user_id: uuid.UUID) -> int:
+    start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(AIUsageEvent)
+            .where(AIUsageEvent.user_id == user_id, AIUsageEvent.created_at >= start)
+        )
+        or 0
+    )
+
+
 def get_settings(db: Session, user_id: uuid.UUID) -> AISettings:
-    prefs = db.scalar(select(AISettings).where(AISettings.user_id == user_id))
+    query = select(AISettings).where(AISettings.user_id == user_id)
+    prefs = db.scalar(query)
     if prefs is None:
-        prefs = AISettings(user_id=user_id, allow_fallback=False, allow_paid_fallback=False)
-        db.add(prefs)
-        db.flush()
+        # Two first requests can race (the page loads settings twice): insert-or-skip.
+        db.execute(
+            insert(AISettings)
+            .values(
+                id=uuid.uuid4(), user_id=user_id, allow_fallback=False, allow_paid_fallback=False
+            )
+            .on_conflict_do_nothing(index_elements=[AISettings.user_id])
+        )
+        prefs = db.scalar(query)
     return prefs
 
 
 def update_settings(
-    db: Session, user_id: uuid.UUID, *, allow_fallback: bool, allow_paid_fallback: bool
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    allow_fallback: bool,
+    allow_paid_fallback: bool,
+    daily_budget_percent: int | None = None,
 ) -> AISettings:
     prefs = get_settings(db, user_id)
     prefs.allow_fallback = allow_fallback
+    if daily_budget_percent is not None:
+        prefs.daily_budget_percent = daily_budget_percent
     # Paid fallback only means something when fallback is on.
     prefs.allow_paid_fallback = allow_paid_fallback and allow_fallback
     db.commit()
@@ -80,11 +112,20 @@ def get_or_create_config(db: Session, user_id: uuid.UUID, kind: ProviderKind) ->
         top = db.scalar(
             select(func.max(AIProviderConfig.priority)).where(AIProviderConfig.user_id == user_id)
         )
-        config = AIProviderConfig(
-            user_id=user_id, provider=kind.value, enabled=False, priority=(top or 0) + 10
+        db.execute(
+            insert(AIProviderConfig)
+            .values(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                provider=kind.value,
+                enabled=False,
+                priority=(top or 0) + 10,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[AIProviderConfig.user_id, AIProviderConfig.provider]
+            )
         )
-        db.add(config)
-        db.flush()
+        config = get_config(db, user_id, kind)
     return config
 
 

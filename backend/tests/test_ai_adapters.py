@@ -256,6 +256,8 @@ def test_codex_runs_sandboxed(monkeypatch):
 
 def test_missing_cli_is_reported(monkeypatch):
     monkeypatch.setattr("shutil.which", lambda name: None)
+    # Nor an editor's bundled copy (a developer machine may have one).
+    monkeypatch.setattr("app.services.ai.providers.cli.find_bundled", lambda name: None)
     from app.services.ai.base import ProviderNotInstalledError
 
     with pytest.raises(ProviderNotInstalledError):

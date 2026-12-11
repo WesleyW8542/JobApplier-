@@ -29,7 +29,13 @@ export type Provider = {
   config: ProviderConfig | null;
 };
 
-export type AISettings = { allow_fallback: boolean; allow_paid_fallback: boolean };
+export type AISettings = {
+  allow_fallback: boolean;
+  allow_paid_fallback: boolean;
+  daily_budget_percent: number;
+  daily_request_cap: number;
+  requests_today: number;
+};
 
 export type CheckResult = { status: string; detail: string | null; models: string[] };
 
@@ -95,6 +101,7 @@ export const OUTCOME_LABELS: Record<string, string> = {
   request_rejected: "rejected the request",
   not_installed: "not installed",
   daily_limit: "daily limit reached",
+  daily_budget: "today's AI budget is used up",
   monthly_token_limit: "monthly token limit reached",
   paid_fallback_not_allowed: "skipped (paid fallback not allowed)",
   error: "failed",

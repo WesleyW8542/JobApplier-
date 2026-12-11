@@ -31,6 +31,7 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | Login lockout (per account) + timing-equalized login | ✅ M2 |
 | Profile input validation (http(s)-only URLs, bounded lengths and lists) | ✅ M2 |
 | Cross-user isolation tests (`tests/test_isolation.py`) | ✅ M2 (extended each milestone) |
+| AI "Log in" runs only the official CLI sign-in (local-only, allowlisted env, output never read, one at a time, 10-min kill); Disconnect never logs the CLI out (D36) | ✅ post-M17 |
 | Recent re-authentication for reveal, export, mode changes and submission | ✅ M2 mechanism (`RecentAuthDep`), used from M10 |
 | Upload validation: content-based type detection, 10 MB cap, PDF and DOCX only, macro, encryption and zip-bomb rejection, server-generated storage names, sanitized display names, `nosniff` downloads | ✅ M3 |
 | Knowledge base: paths validated as DB keys (never filesystem paths), per-file and per-user caps, zip import checks declared size before reading, skips `.obsidian/`, never overwrites; FTS queries built from `[a-z0-9]` tokens only; markdown preview renders no raw HTML and no remote images | ✅ M4 |

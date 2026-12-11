@@ -45,6 +45,8 @@ class AISettings(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     allow_fallback: Mapped[bool] = mapped_column(Boolean, default=False)
     # Required in addition for a switch from subscription/local billing to a paid API key.
     allow_paid_fallback: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Share (10-100) of the daily request budget (AI_DAILY_REQUEST_BUDGET) the app may use.
+    daily_budget_percent: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
 
 
 class AIUsageEvent(UUIDPrimaryKey, UserOwned, Base):

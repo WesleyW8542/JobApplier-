@@ -1,8 +1,15 @@
 from fastapi import APIRouter, HTTPException, Request, status
 
 from app.api.deps import AuthDep, DbDep, RecentAuthDep, SettingsDep
+from app.services.ai import login
 from app.services.ai import service as ai
-from app.services.ai.base import AIRequest, ProviderError, ProviderKind, ProviderStatus
+from app.services.ai.base import (
+    AIRequest,
+    ProviderError,
+    ProviderKind,
+    ProviderNotInstalledError,
+    ProviderStatus,
+)
 from app.services.ai.registry import CATALOG, is_available
 from app.services.ai.router import (
     STATUS_FOR_REASON,
@@ -13,6 +20,7 @@ from app.services.ai.router import (
 )
 from app.services.ai.schemas import (
     AISettingsIO,
+    AISettingsOut,
     ApiKeyIn,
     CheckOut,
     OrderIn,
@@ -169,6 +177,52 @@ async def check_provider(
     return CheckOut(status=result.value, detail=getattr(provider, "detail", None), models=models)
 
 
+@router.post("/providers/{kind}/connect", response_model=CheckOut)
+async def connect_provider(
+    kind: str, request: Request, ctx: AuthDep, db: DbDep, settings: SettingsDep
+) -> CheckOut:
+    """ "Log in": use Claude Code or Codex if already signed in, else open its own sign-in.
+
+    The CLI's sign-in page belongs to Anthropic or OpenAI; the app never sees credentials.
+    The page polls /check afterwards and calls this again to switch the provider on.
+    """
+    provider_kind = _kind(kind)
+    info = CATALOG[provider_kind]
+    if not login.supports_login(provider_kind):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"{info.label} connects with an API key."
+        )
+    if not is_available(info, settings):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Sign-in is only available when the app runs on your own computer.",
+        )
+    config = ai.get_or_create_config(db, ctx.user.id, provider_kind)
+    provider = _router(request).make_provider(config)
+    try:
+        result = await provider.check_connection()
+    except ProviderNotInstalledError:
+        db.commit()
+        return CheckOut(status=ProviderStatus.NOT_INSTALLED.value, detail=info.setup)
+    except ProviderError as exc:
+        result = STATUS_FOR_REASON.get(reason_code(exc), ProviderStatus.CONNECTION_FAILED)
+    if result is ProviderStatus.CONNECTED:
+        config.enabled = True
+        ai.mark_checked(db, config, result.value)
+        return CheckOut(status=result.value, detail=getattr(provider, "detail", None))
+    executable = (
+        settings.claude_code_path
+        if provider_kind is ProviderKind.CLAUDE_CODE
+        else settings.codex_path
+    )
+    login.start_login(provider_kind, executable)
+    db.commit()
+    return CheckOut(
+        status="login_started",
+        detail=f"Finish signing in to {info.label} in the window that opened.",
+    )
+
+
 @router.post("/test-run", response_model=TestRunOut)
 async def test_run(request: Request, ctx: AuthDep, db: DbDep) -> TestRunOut:
     """One tiny real request through the router, using the user's provider order and rules."""
@@ -195,22 +249,35 @@ async def test_run(request: Request, ctx: AuthDep, db: DbDep) -> TestRunOut:
     )
 
 
-@router.get("/settings", response_model=AISettingsIO)
-def read_settings(ctx: AuthDep, db: DbDep) -> AISettingsIO:
+def _settings_out(db, settings, user_id, prefs) -> AISettingsOut:
+    return AISettingsOut(
+        allow_fallback=prefs.allow_fallback,
+        allow_paid_fallback=prefs.allow_paid_fallback,
+        daily_budget_percent=prefs.daily_budget_percent,
+        daily_request_cap=ai.daily_cap(settings, prefs),
+        requests_today=ai.requests_today(db, user_id),
+    )
+
+
+@router.get("/settings", response_model=AISettingsOut)
+def read_settings(ctx: AuthDep, db: DbDep, settings: SettingsDep) -> AISettingsOut:
     prefs = ai.get_settings(db, ctx.user.id)
     db.commit()
-    return AISettingsIO.model_validate(prefs)
+    return _settings_out(db, settings, ctx.user.id, prefs)
 
 
-@router.put("/settings", response_model=AISettingsIO)
-def write_settings(body: AISettingsIO, ctx: AuthDep, db: DbDep) -> AISettingsIO:
+@router.put("/settings", response_model=AISettingsOut)
+def write_settings(
+    body: AISettingsIO, ctx: AuthDep, db: DbDep, settings: SettingsDep
+) -> AISettingsOut:
     prefs = ai.update_settings(
         db,
         ctx.user.id,
         allow_fallback=body.allow_fallback,
         allow_paid_fallback=body.allow_paid_fallback,
+        daily_budget_percent=body.daily_budget_percent,
     )
-    return AISettingsIO.model_validate(prefs)
+    return _settings_out(db, settings, ctx.user.id, prefs)
 
 
 @router.get("/usage", response_model=UsageOut)

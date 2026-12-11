@@ -142,7 +142,9 @@ user id in the join condition. The frontend calls `POST /api/matches/refresh` be
   `main.py`; account deletion is `services/auth/account_deletion.py`.
 - **Route sweep:** `tests/test_production.py` walks the OpenAPI schema. Add genuinely
   public routes to `PUBLIC` there.
-- **Migrations:** apply through `97d333688221` (minimum hourly pay) after pulling.
+- **Migrations:** apply through `b8849774ae8f` (AI daily budget) after pulling.
+- **AI sign-in (D36):** `services/ai/login.py` (CLI sign-in launcher), `providers/cli.find_bundled`,
+  `POST /api/ai/providers/{kind}/connect`, and the daily budget check in `router.run`.
 - **Post-M17 additions:**
   - Jobright lists: `discovery/sources/jobright.py`.
   - Posted-pay parsing: `matching/pay.py`. The minimum-pay check is in `rules.eligibility`.

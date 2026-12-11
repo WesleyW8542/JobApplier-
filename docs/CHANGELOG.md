@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- **Simpler AI Providers page:** "Log in with Claude" / "Log in with ChatGPT" connect your
+  plan through the official Claude Code or Codex sign-in, found automatically even when
+  only an editor extension installed it. A slider sets how much AI the app may use each
+  day (a share of 200 requests). API keys, local models and fallback moved under Advanced.
+
+- **Fixed:** the AI Providers page could show "Server error" on its first visit. Two
+  simultaneous first loads both tried to create your AI settings.
+
 - **Locations dropdown:** the Locations preference is now a dropdown with quick picks
   ("California + New York", major tech hubs), every US state, and a custom city option. A
   state matches all its cities by name or postal code: California matches

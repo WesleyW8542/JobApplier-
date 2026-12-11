@@ -79,11 +79,38 @@ def sandbox_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
+# Official binaries that editor extensions ship, used when the CLI isn't on PATH.
+# Paths are relative to the user's home directory; the newest match wins.
+_BUNDLED = {
+    "claude": [
+        ".local/bin/claude",  # the native installer
+        "{editor}/extensions/anthropic.claude-code-*/resources/native-binary/claude",
+    ],
+    "codex": ["{editor}/extensions/openai.chatgpt-*/bin/*/codex"],
+}
+_EDITORS = (".vscode", ".vscode-insiders", ".cursor", ".windsurf")
+
+
+def find_bundled(name: str, home: Path | None = None) -> str | None:
+    """The newest official ``name`` binary shipped by an installed editor extension."""
+    home = home or Path.home()
+    suffix = ".exe" if sys.platform == "win32" else ""
+    found: list[Path] = []
+    for pattern in _BUNDLED.get(name, []):
+        editors = _EDITORS if "{editor}" in pattern else ("",)
+        for editor in editors:
+            glob = pattern.format(editor=editor) + suffix
+            found.extend(p for p in home.glob(glob) if p.is_file())
+    if not found:
+        return None
+    return str(max(found, key=lambda p: p.stat().st_mtime))
+
+
 def resolve_command(configured: str | None, name: str) -> list[str]:
-    """argv prefix for the CLI: the configured path, else ``name`` found on PATH."""
+    """argv prefix for the CLI: the configured path, else PATH, else an editor's copy."""
     if configured:
         return [configured]
-    found = shutil.which(name)
+    found = shutil.which(name) or find_bundled(name)
     if not found:
         raise ProviderNotInstalledError(f"`{name}` was not found on this computer.")
     return [found]

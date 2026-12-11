@@ -88,6 +88,8 @@ class Settings(BaseSettings):
     enable_local_providers: bool | None = None  # None = on except in production
     claude_code_path: str | None = None  # default: found on PATH
     codex_path: str | None = None
+    # AI requests per user per day at 100% on the AI Providers usage slider.
+    ai_daily_request_budget: int = 200
     ollama_url: str = "http://127.0.0.1:11434"
     ai_request_timeout_seconds: float = 120.0
 

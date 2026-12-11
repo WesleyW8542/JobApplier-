@@ -1,6 +1,7 @@
 """Chooses a provider for each request and enforces the fallback and limit rules.
 
 Order of operations for one request:
+0. Nothing runs once the user's daily budget (usage slider) is used up for the day.
 1. Candidates = the user's enabled, available, fully configured providers by priority.
 2. Each candidate is skipped if its daily request or monthly token limit is used up.
 3. The first candidate is always tried. Moving to another one needs ``allow_fallback``;
@@ -182,6 +183,14 @@ class AIRouter:
                 "No AI provider is set up. Enable one on the AI Providers page."
             )
         prefs = ai_service.get_settings(db, user_id)
+        cap = ai_service.daily_cap(self.settings, prefs)
+        if ai_service.requests_today(db, user_id) >= cap:
+            # The user's usage slider: stop for the day before any provider is called.
+            raise AIUnavailableError(
+                [Attempt(ProviderKind(candidates[0].provider), "daily_budget")],
+                f"Today's AI budget ({cap} requests) is used up. It resets at midnight UTC, "
+                "or raise it on the AI Providers page.",
+            )
         primary_billing = CATALOG[ProviderKind(candidates[0].provider)].billing_mode
         attempts: list[Attempt] = []
 

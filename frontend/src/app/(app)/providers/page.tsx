@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ProvidersManager } from "@/components/ai/providers-manager";
+import { AIProvidersPage } from "@/components/ai/ai-providers-page";
 import { PageHeader } from "@/components/page-header";
 
 export const metadata: Metadata = { title: "AI Providers" };
@@ -9,9 +9,9 @@ export default function ProvidersPage() {
     <>
       <PageHeader
         title="AI Providers"
-        description="Choose which AI does the work, in what order, and what happens when one is unavailable. AI never sees your passwords or keys."
+        description="Log in with Claude or ChatGPT and choose how much AI the app may use. You sign in on their own pages; JobApplier never sees your password."
       />
-      <ProvidersManager />
+      <AIProvidersPage />
     </>
   );
 }

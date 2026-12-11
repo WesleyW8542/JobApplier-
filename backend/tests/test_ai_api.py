@@ -111,7 +111,10 @@ def test_order_settings_and_model_validation(client):
                       json={"order": ["local", "local"]}).status_code == 422
 
     assert client.get("/api/ai/settings").json() == {"allow_fallback": False,
-                                                    "allow_paid_fallback": False}
+                                                    "allow_paid_fallback": False,
+                                                    "daily_budget_percent": 100,
+                                                    "daily_request_cap": 200,
+                                                    "requests_today": 0}
     res = client.put("/api/ai/settings", json={"allow_fallback": False, "allow_paid_fallback": True})
     assert res.json()["allow_paid_fallback"] is False  # paid needs fallback on
 
@@ -166,3 +169,33 @@ def test_test_run_without_providers(client):
     register(client, "ada@example.com")
     res = client.post("/api/ai/test-run")
     assert res.status_code == 409
+
+
+def test_first_settings_reads_can_race_safely(client, app):
+    """The AI Providers page loads settings twice on first visit; both must succeed."""
+    import threading
+    import uuid as uuid_mod
+
+    from app.services.ai import service as ai_service
+
+    user_id = uuid_mod.UUID(register(client, "ada@example.com")["id"])
+    first, second = app.state.sessionmaker(), app.state.sessionmaker()
+    results: dict[str, object] = {}
+    try:
+        a = ai_service.get_settings(first, user_id)  # inserted, not yet committed
+        # The second insert waits on the first transaction's row, then skips it.
+        worker = threading.Thread(
+            target=lambda: results.update(b=ai_service.get_settings(second, user_id).id)
+        )
+        worker.start()
+        first.commit()
+        worker.join(timeout=10)
+        assert results["b"] == a.id
+        config_a = ai_service.get_or_create_config(first, user_id, ProviderKind.LOCAL)
+        first.commit()
+        config_b = ai_service.get_or_create_config(second, user_id, ProviderKind.LOCAL)
+        assert config_a.id == config_b.id
+    finally:
+        first.close()
+        second.close()
+    assert client.get("/api/ai/settings").status_code == 200

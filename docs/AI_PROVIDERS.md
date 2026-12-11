@@ -22,6 +22,29 @@ Policy sources and CLI flags re-checked **2026-12-11** (M5).
 - Status values: `ready, connected, not_installed, auth_required, rate_limited,
   usage_exhausted, connection_failed, unsupported_auth`.
 
+## Simple setup: "Log in" and the daily budget (post-M17, D36)
+- **Log in with Claude / ChatGPT:** calls `POST /api/ai/providers/{claude_code|codex}/connect`.
+  - **Already signed in** (`claude auth status`, `codex login status`): the provider is
+    switched on.
+  - **Not signed in:** the server starts the CLI's own sign-in (`claude auth login
+    --claudeai` / `codex login`) in its own console window. That opens Anthropic's or
+    OpenAI's page in the browser. The page then polls `/check` and calls `connect` again
+    once signed in.
+  - **Safety:** the sign-in's output is never read, and its environment is the same
+    allowlist (no API keys, so it can't fall back to paid billing). It's local-only, one
+    sign-in per CLI at a time, and killed after 10 minutes.
+- **Disconnect** only switches the provider off in JobApplier. It never runs a CLI logout,
+  which would also sign the user out of their editor.
+- **Finding the CLI:** a configured path first, then `PATH`, then the newest official binary
+  shipped by an editor extension (VS Code, Insiders, Cursor, Windsurf: Claude Code's
+  `resources/native-binary/claude`, Codex's `bin/*/codex`) or `~/.local/bin/claude`.
+- **Daily budget:**
+  - The usage slider (10–100%) caps all AI requests per user per UTC day at that share of
+    `AI_DAILY_REQUEST_BUDGET` (default 200). The router checks it before any provider runs
+    (outcome `daily_budget`).
+  - It's a share of a budget the app sets, not of the plan. The CLIs don't report remaining
+    plan usage in a stable, scriptable way, so the app counts its own requests instead.
+
 ## Tasks using the router
 | Task | Milestone | Input | Output |
 |---|---|---|---|

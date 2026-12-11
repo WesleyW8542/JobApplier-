@@ -209,6 +209,19 @@ re-checked between preview and submit.
 - **Pay history:** questions about current or past pay aren't drafted. Answering them, or
   not, is the user's call.
 
+### D36 — One-click AI sign-in through the official CLIs, and a daily budget (post-M17)
+- **The ask:** the user wanted "log in and it connects", plus a usage percentage.
+- **Sign-in through the official tools:** there is no sanctioned way for a third-party app
+  to sign in to a Claude or ChatGPT *plan* itself. Collecting passwords or reusing the
+  CLIs' tokens is ruled out. So "Log in" runs the official CLI's own sign-in: the user
+  signs in on Anthropic's or OpenAI's page and the CLI keeps the credentials, as in D5.
+- **Finding the CLIs:** they're found even when only an editor extension ships them.
+- **The percentage:** neither CLI reports remaining plan usage reliably, so a true "% of my
+  plan" can't be measured. The owner chose a share of a daily request budget instead:
+  exact, predictable, and enforced before any provider runs.
+- **Advanced settings:** API keys, local models, fallback and order stay available under
+  Advanced.
+
 ### D35 — State locations match as whole words (post-M17)
 - **Problem:** a preference like "California" has to match how postings write places
   ("San Francisco, CA"), and a substring search for "CA" also hits "Chicago".

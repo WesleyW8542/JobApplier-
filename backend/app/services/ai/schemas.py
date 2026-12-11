@@ -71,6 +71,14 @@ class AISettingsIO(BaseModel):
 
     allow_fallback: bool
     allow_paid_fallback: bool
+    # None keeps the current value (the advanced form doesn't send it).
+    daily_budget_percent: int | None = Field(default=None, ge=10, le=100)
+
+
+class AISettingsOut(AISettingsIO):
+    daily_budget_percent: int
+    daily_request_cap: int  # requests per day this percentage allows
+    requests_today: int  # AI requests made today (UTC), all providers
 
 
 class CheckOut(BaseModel):
