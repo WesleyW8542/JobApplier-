@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Wait for single-page sign-ins (such as Oracle's email-only page) to show the form or a code prompt instead of reloading too early. Remove the manual "Add an application question" box from application details.
+
 - Simplify the Automation page around one Auto-apply switch, a two-choice sending mode and the application list. Limits, instructions and the activity log move under More settings.
 
 - Check internships outside the user's title keywords for software relevance (AI first, rules when no AI is available) and apply to the relevant ones.

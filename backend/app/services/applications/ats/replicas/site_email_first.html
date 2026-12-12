@@ -54,23 +54,26 @@
   <button type="button" id="f-submit">Submit</button>
 </section>
 
+<section id="loading" hidden><p>Loading…</p></section>
 <section id="done" hidden><h2>Thank you for your application!</h2></section>
 <section id="blocked" hidden><h2>Request blocked.</h2></section>
 
 <script>
   const show = (id) => { for (const s of document.querySelectorAll("section")) s.hidden = s.id !== id; };
+  // Like Oracle's single-page sign-in: the next step appears a few seconds after Next.
+  const later = (id) => { show("loading"); setTimeout(() => show(id), 3000); };
   document.getElementById("apply").onclick = () => show("email");
   document.getElementById("e-next").onclick = () => {
     if (document.getElementById("e-trap").value) return show("blocked");  // a bot filled the trap
     const ok = /@/.test(document.getElementById("e-email").value) && document.getElementById("e-terms").checked;
     document.getElementById("e-error").hidden = ok;
-    if (ok) show("code");
+    if (ok) later("code");
   };
   document.getElementById("c-verify").onclick = () => {
     const code = [...document.querySelectorAll(".digits input")].map((i) => i.value).join("");
     const ok = code === "731904";
     document.getElementById("c-error").hidden = ok;
-    if (ok) show("form");
+    if (ok) later("form");
   };
   document.getElementById("f-submit").onclick = () => {
     const ok = ["f-first", "f-last", "f-phone"].every((id) => document.getElementById(id).value.trim()) &&

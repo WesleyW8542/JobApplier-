@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ApplicationQuestionForm } from "@/components/application-question-form";
 import { useReauth } from "@/components/reauth-dialog";
 import { api } from "@/lib/api";
 import { safeUrl } from "@/lib/jobs";
@@ -177,7 +176,6 @@ function ApplicationHistory({ id }: { id: string }) {
               />
             </>
           )}
-          <ApplicationQuestionForm applicationId={id} />
           <div>
             <h3 className="mb-2 font-medium text-slate-900">Activity</h3>
             <ol className="space-y-3 border-l border-slate-200 pl-4 text-sm">

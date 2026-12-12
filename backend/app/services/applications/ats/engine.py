@@ -437,7 +437,9 @@ class Workday(Adapter):
 _VERIFY_TEXT = re.compile(
     r"verify your (?:e-?mail|account)|verification (?:e-?mail|code|link)|confirm your "
     r"(?:e-?mail|account)|check your (?:e-?mail|inbox)|activate your account|"
-    r"we(?:'|’)ve sent (?:you )?(?:an? )?(?:e-?mail|code|link)|enter the code",
+    r"we(?:'|’)ve sent (?:you )?(?:an? )?(?:e-?mail|code|link)|enter the code|"
+    r"(?:verify|confirm) your identity|we (?:just )?sent (?:you )?(?:an? )?(?:e-?mail|code|pin|"
+    r"verification|one-time)|one-time (?:pass)?code|(?:pin|security|access) code",
     re.IGNORECASE,
 )
 _EXISTS = re.compile(
@@ -492,6 +494,27 @@ def _fill_all(page: Page, selector: str, value: str) -> int:
         if fields.nth(index).get_attribute("type") not in {"checkbox", "radio", "hidden"}:
             fields.nth(index).fill(value)
     return count
+
+
+def _asks_for_code(page: Page) -> bool:
+    """A verification prompt: its wording, or a code box (one field, or one per digit)."""
+    if _has_form(page):
+        return False
+    if _VERIFY_TEXT.search(page.locator("body").inner_text()):
+        return True
+    return bool(
+        page.locator(_CODE_FIELDS).filter(visible=True).count()
+        or page.locator('input[maxlength="1"]').filter(visible=True).count() >= 4
+    )
+
+
+def _await_login(page: Page, *, seconds: int = 20) -> None:
+    """Single-page sign-ins (Oracle, Eightfold) swap in the form or a code prompt a few
+    seconds after Next: wait for one of them before deciding the login went nowhere."""
+    for _ in range(seconds * 2):
+        if _has_form(page) or _asks_for_code(page) or _page_errors(page):
+            return
+        page.wait_for_timeout(500)
 
 
 def _verify(page: Page, accounts: Accounts, sites: frozenset[str], since: datetime) -> bool:
@@ -577,8 +600,8 @@ class Site(Adapter):
                 if signed_in:
                     raise NeedsHuman(
                         "sign_in",
-                        "The employer site still asks to sign in. Check the saved login under "
-                        "Accounts, or apply on the site yourself.",
+                        "The employer's sign-in page didn't lead to the application form. "
+                        "Open it and apply there; the shared password is under Accounts.",
                         page.screenshot(full_page=True),
                     )
                 page = self._account(page, target, account)
@@ -663,10 +686,11 @@ class Site(Adapter):
         else:
             self._sign_in(page, login)
         _check_blockers(page)
-        body = page.locator("body").inner_text()
-        if _VERIFY_TEXT.search(body) and not _has_form(page):
+        _await_login(page)
+        if _asks_for_code(page):
             verified = _verify(page, account, frozenset(self.scope.sites), since)
-            still = _VERIFY_TEXT.search(page.locator("body").inner_text()) and not _has_form(page)
+            _await_login(page, seconds=10)
+            still = _asks_for_code(page)
             if not verified or (still and not _visible(page, "input[type=password]")):
                 raise NeedsHuman(
                     "verify_email",
