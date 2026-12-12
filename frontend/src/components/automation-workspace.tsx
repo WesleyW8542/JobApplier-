@@ -237,9 +237,12 @@ function AutoApply({ status, tasks, onChange }: {
 
 // ---- activity ------------------------------------------------------------------------------
 
-const IN_PROGRESS = new Set<Application["status"]>(["draft", "ready_to_resume", "submitting"]);
+const IN_PROGRESS = new Set<Application["status"]>([
+  "draft", "ready_to_resume", "submitting", "filling", "confirming",
+]);
 const NEEDS_YOU = new Set<Application["status"]>([
   "preview_ready", "needs_review", "awaiting_answers", "needs_action", "manual_only", "preview_failed", "submit_failed",
+  "submission_unverified",
 ]);
 
 function statusStyle(status: Application["status"]): string {
@@ -265,7 +268,7 @@ function Activity({ applications, tasks, on, next }: {
   let now: string;
   if (active.length) {
     now = active
-      .map((a) => `${a.status === "submitting" ? "Sending" : "Filling"} ${a.title} at ${a.company}…`)
+      .map((a) => `${a.status === "draft" || a.status === "ready_to_resume" ? "Filling" : "Sending"} ${a.title} at ${a.company}…`)
       .join(" ");
   } else if (filling) now = "Opening an employer form…";
   else if (searching) now = "Looking for new roles in your field…";

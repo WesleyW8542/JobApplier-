@@ -551,3 +551,26 @@ judge (AUDIT.md). Screening now runs inside each automation check:
 - **Title keywords no longer gate drafting.** They still filter the Jobs list and feed the
   match score; interests drive relevance. The 24-hour freshness window became
   `apply_within_days` (default 14), since closed postings are detected directly.
+
+## Application states (M20)
+
+- **The existing statuses stay; the spec's stages are a view of them.** The detailed
+  statuses (awaiting answers, needs review, preview ready…) drive the UI and say what to do
+  next. `states.stage` maps each one to the spec's pipeline stage. Before an application
+  exists, a job's stage is its screening result.
+- **One place changes a status.** `states.move` checks a fixed transition table and records
+  an event. A transition outside the table is a bug and raises.
+- **Submit is never pressed twice.** `filling` is committed before the browser opens and
+  `confirming` just before Submit is pressed, re-read under a row lock so only the run that
+  set `filling` can press. A run or retried task that finds `confirming` can't know the
+  outcome, so the application becomes `submission_unverified`. Crashing in `filling` returns
+  it to the reviewed preview, because nothing was sent but the user should decide.
+- **Submitted needs evidence.** The employer's confirmation text, a confirmation email
+  received after the press (already filtered for confidence and spoofing), or the user's
+  word. The evidence is stored with the application.
+- **Duplicates by posting, not by role name.** The key is the system, board and posting
+  id, or the Workday requisition id, so one requisition listed under several locations
+  counts once. Different requisitions with the same title stay separate: they can be
+  different teams. Employer-site URLs keep only id-like query parameters.
+- **Unconfirmed submissions can't be dismissed, re-previewed or re-approved**, and they
+  appear in the daily report's "needs you" list.

@@ -5,9 +5,10 @@ apply URL is rebuilt from validated path segments, so a posting can't steer the 
 another host or path.
 """
 
+import hashlib
 import re
 from dataclasses import dataclass
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 ATS_KINDS = ("greenhouse", "lever", "ashby", "workday", "site")
 ATS_LABELS = {
@@ -143,3 +144,45 @@ def detect(url: str | None) -> Target | None:
                 return Target("workday", host, f"https://{host}/{path}", host.split(".", 1)[0])
         return None
     return None
+
+
+# Query parameters that name the posting on employer sites (?gh_jid=123, ?jobId=...).
+_ID_PARAMS = frozenset(
+    {"gh_jid", "jobid", "job_id", "id", "jid", "reqid", "req_id", "requisitionid", "postingid"}
+)
+MAX_KEY = 300
+
+
+def posting_key(url: str | None) -> str | None:
+    """A posting's identity across job lists: the system, the company's board and the
+    posting or requisition id. Two job rows with the same key are one application.
+    Workday keys on the requisition id, so a role listed under several locations counts once."""
+    target = detect(url)
+    if target is not None:
+        parts = [p for p in urlsplit(target.apply_url).path.split("/") if p]
+        if target.kind == "greenhouse":
+            ident = parts[2]
+        elif target.kind in {"lever", "ashby"}:
+            ident = parts[1]
+        else:  # workday: .../job/<location>/<Title_R12345>
+            ident = parts[-1].rsplit("_", 1)[-1]
+        return f"{target.kind}:{target.company}:{ident}".lower()[:MAX_KEY]
+    if not url or len(url) > 2000:
+        return None
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return None
+    host = (parts.hostname or "").lower().rstrip(".").removeprefix("www.")
+    if parts.scheme not in {"http", "https"} or not host:
+        return None
+    ids = sorted(
+        (k.lower(), v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=False)
+        if k.lower() in _ID_PARAMS
+    )
+    query = "?" + "&".join(f"{k}={v}" for k, v in ids) if ids else ""
+    key = f"url:{host}{parts.path.rstrip('/').lower()}{query}"
+    if len(key) > MAX_KEY:
+        key = "url:" + hashlib.sha256(key.encode()).hexdigest()
+    return key

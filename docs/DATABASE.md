@@ -68,3 +68,11 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
   label, answer and source) and live_preview_signature.
 - `job_matches`: relevance (band: relevant/review/not_relevant), relevance_reason, relevance_score (0–100), relevance_by (rules/ai), relevance_inputs (M19). Eligibility checks may carry an `excerpt` from the posting.
 - `automation_settings`: live_autonomous_approved (default false).
+
+### Columns added in Milestone 20
+- `applications`: posting_key (system, company board and posting or requisition id;
+  unique per user when set, so one posting gets one application) and confirmation_evidence
+  (the employer's confirmation text, a confirmation email, or the user's word).
+- `applications.status` gains filling, confirming and submission_unverified. Transitions
+  are defined in `app/services/applications/states.py`; every change adds an
+  `application_events` row.

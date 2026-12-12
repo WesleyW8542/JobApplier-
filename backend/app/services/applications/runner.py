@@ -9,6 +9,7 @@ import hashlib
 import json
 import secrets
 import uuid
+from collections.abc import Callable
 from datetime import date
 
 from playwright.sync_api import FilePayload
@@ -17,11 +18,11 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.models.application import Application
-from app.models.base import utcnow
 from app.models.clarification import Clarification
 from app.models.document import Document
 from app.models.jobs import Job
 from app.models.knowledge import Answer
+from app.services.applications import states
 from app.services.applications.ats import engine
 from app.services.applications.ats.planning import (
     Facts,
@@ -32,6 +33,7 @@ from app.services.applications.ats.planning import (
 )
 from app.services.applications.ats.planning import plan as plan_answers
 from app.services.applications.ats.targets import Target
+from app.services.applications.states import Status
 from app.services.clarifications import salary
 from app.services.credentials.vault import CredentialVault, VaultUnavailable
 from app.services.discovery.places import US_STATES
@@ -243,27 +245,60 @@ def _record(
     application.resume_attached = any(p.source == "file" for p in result.planned)
     application.action_reason = None
     if asked:
-        application.status = "awaiting_answers"
-        application.status_detail = "The form has questions only you can answer."
+        states.move(
+            db,
+            application,
+            Status.AWAITING_ANSWERS,
+            detail="The form has questions only you can answer.",
+        )
     elif profile_gaps:
-        application.status = "needs_review"
-        application.status_detail = "Fill the missing fields in your profile, then run again."
+        states.move(
+            db,
+            application,
+            Status.NEEDS_REVIEW,
+            detail="Fill the missing fields in your profile, then run again.",
+        )
     else:
-        application.status = "preview_ready"
-        application.status_detail = (
-            "Workday shows its questions only after signing in, so JobApplier answers them "
-            "when it submits."
-            if result.note == "sign_in_first"
-            else None
+        states.move(
+            db,
+            application,
+            Status.PREVIEW_READY,
+            detail=(
+                "Workday shows its questions only after signing in, so JobApplier answers "
+                "them when it submits."
+                if result.note == "sign_in_first"
+                else None
+            ),
         )
 
 
-def _needs_human(application: Application, exc: engine.NeedsHuman) -> None:
-    application.status = "needs_action"
+def _needs_human(db: Session, application: Application, exc: engine.NeedsHuman) -> None:
+    states.move(db, application, Status.NEEDS_ACTION, detail=str(exc))
     application.action_reason = exc.reason
-    application.status_detail = str(exc)[:300]
     if exc.screenshot:
         application.screenshot = exc.screenshot
+
+
+UNVERIFIED = (
+    "JobApplier pressed Submit, but the employer didn't confirm it. Check your email or the "
+    "employer's site, then tell JobApplier whether it arrived. It won't be sent again on its own."
+)
+
+
+def _after_press_failure(
+    db: Session, application: Application, exc: Exception, *, live: bool
+) -> None:
+    """Submit was pressed and the run didn't see a confirmation. A practice form can simply
+    fail; an employer's may have received it, so it waits for the user's word."""
+    if not live:
+        states.move(db, application, Status.SUBMIT_FAILED, detail=str(exc))
+        return
+    message = str(exc) if getattr(exc, "reason", None) == "unconfirmed" else UNVERIFIED
+    states.move(db, application, Status.SUBMISSION_UNVERIFIED, detail=message)
+    application.action_reason = "unconfirmed"
+    screenshot = getattr(exc, "screenshot", None)
+    if screenshot:
+        application.screenshot = screenshot
 
 
 def _preview_signature(
@@ -328,11 +363,10 @@ def preview(
             transcript=transcript,
         )
     except engine.NeedsHuman as exc:
-        _needs_human(application, exc)
+        _needs_human(db, application, exc)
         return
     except engine.EngineError as exc:
-        application.status = "preview_failed"
-        application.status_detail = str(exc)[:300]
+        states.move(db, application, Status.PREVIEW_FAILED, detail=str(exc))
         application.screenshot = None
         application.missing_fields = []
         application.resume_attached = False
@@ -355,7 +389,10 @@ def submit(
     *,
     live: bool,
     by: str,
+    pressing: Callable[[], None] | None = None,
 ) -> None:
+    """Fill the form and press Submit. ``pressing`` records, durably, that Submit is about
+    to be pressed; from then on a failure means the outcome is unknown, not a failure."""
     resume = _upload(db, user_id, storage, "resume")
     transcript = _upload(db, user_id, storage, "transcript")
     facts = facts_for(
@@ -387,13 +424,17 @@ def submit(
             if live
             else None,
             transcript=transcript,
+            pressing=pressing,
         )
-    except engine.NeedsHuman as exc:
-        _needs_human(application, exc)
-        return
-    except engine.EngineError as exc:
-        application.status = "submit_failed"
-        application.status_detail = str(exc)[:300]
+    except (engine.NeedsHuman, engine.EngineError) as exc:
+        if application.status == Status.CONFIRMING:
+            application.submitted_by = by
+            application.submission_target = "employer" if live else "practice"
+            _after_press_failure(db, application, exc, live=live)
+        elif isinstance(exc, engine.NeedsHuman):
+            _needs_human(db, application, exc)
+        else:
+            states.move(db, application, Status.SUBMIT_FAILED, detail=str(exc))
         return
     if not result.submitted:
         _record(db, user_id, application, job, result)
@@ -406,15 +447,15 @@ def submit(
                 "The employer form or answers changed. Review the updated preview."
             )
         return
-    application.status = "submitted"
-    application.status_detail = None
-    application.action_reason = None
+    states.mark_submitted(
+        db,
+        application,
+        evidence=f"The employer's page said: {(result.confirmation or '').strip()[:200]!r}",
+        by=by,
+        target="employer" if live else "practice",
+    )
     application.screenshot = result.screenshot
     application.form_summary = _summary(result.planned)
-    application.missing_fields = []
-    application.submitted_at = utcnow()
-    application.submitted_by = by
-    application.submission_target = "employer" if live else "practice"
     prefix = "SENT" if live else "PRACTICE"
     application.confirmation_ref = f"{prefix}-{secrets.token_hex(5).upper()}"
 

@@ -12,7 +12,10 @@ ApplicationStatus = Literal[
     "preview_ready",
     "preview_failed",
     "submitting",
+    "filling",
+    "confirming",
     "submitted",
+    "submission_unverified",
     "submit_failed",
     "needs_action",
     "manual_only",
@@ -25,6 +28,28 @@ class SubmitIn(BaseModel):
     request_id: uuid.UUID
     confirm: Literal[True]  # the user pressed "Submit" on a reviewed preview
     target: Literal["practice", "employer"] = "practice"
+
+
+# The pipeline stage shown to the user (see app.services.applications.states.STAGES).
+ApplicationStage = Literal[
+    "queued",
+    "authentication_required",
+    "completing_form",
+    "ready_to_submit",
+    "submitting",
+    "submitted",
+    "submission_unverified",
+    "action_required",
+    "failed",
+]
+
+
+class ResolveIn(BaseModel):
+    """The user checked an unconfirmed submission with the employer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    arrived: bool
 
 
 class DryRunIn(BaseModel):
@@ -58,6 +83,8 @@ class ApplicationOut(BaseModel):
     ats_kind: str | None = None
     status_detail: str | None = None
     action_reason: str | None = None
+    stage: ApplicationStage = "queued"
+    confirmation_evidence: str | None = None
     application_url: str | None = None
 
 

@@ -9,6 +9,7 @@ from app.services.applications.schemas import (
     ApplicationDetail,
     ApplicationOut,
     DryRunIn,
+    ResolveIn,
     SubmitIn,
 )
 from app.services.automation import service as automation
@@ -32,6 +33,21 @@ def prepare_application(job_id: uuid.UUID, ctx: AuthDep, db: DbDep) -> Applicati
         return service.prepare(db, ctx.user.id, job_id)
     except service.ApplicationNotFound as exc:
         raise HTTPException(404, "Job not found.") from exc
+    except service.DuplicatePosting as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/{application_id}/resolve")
+def resolve_application(
+    application_id: uuid.UUID, body: ResolveIn, ctx: AuthDep, db: DbDep
+) -> ApplicationDetail:
+    """Say whether an unconfirmed submission reached the employer."""
+    try:
+        return service.resolve_unverified(db, ctx.user.id, application_id, arrived=body.arrived)
+    except service.ApplicationNotFound as exc:
+        raise HTTPException(404, "Application not found.") from exc
+    except service.NotUnverified as exc:
+        raise HTTPException(409, "Only an unconfirmed submission can be resolved.") from exc
 
 
 @router.get("/{application_id}")

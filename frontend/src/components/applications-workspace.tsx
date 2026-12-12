@@ -7,7 +7,14 @@ import { useEffect, useState } from "react";
 import { useReauth } from "@/components/reauth-dialog";
 import { api } from "@/lib/api";
 import { safeUrl } from "@/lib/jobs";
-import { APPLICATION_STATUS, RECRUITMENT_STATUS, type Application, type ApplicationDetail } from "@/lib/applications";
+import {
+  APPLICATION_STATUS,
+  IN_FLIGHT,
+  MAYBE_SENT,
+  RECRUITMENT_STATUS,
+  type Application,
+  type ApplicationDetail,
+} from "@/lib/applications";
 
 const PAGE_SIZE = 25;
 const linkStyle = "font-medium text-indigo-700 hover:underline";
@@ -23,7 +30,7 @@ async function dismissApplication(id: string, title: string): Promise<boolean> {
 }
 
 function canDismiss(status: string) {
-  return status !== "submitted" && status !== "submitting";
+  return !IN_FLIGHT.includes(status) && !MAYBE_SENT.includes(status);
 }
 
 function ApplicationHistory({ id }: { id: string }) {
@@ -60,7 +67,8 @@ function ApplicationHistory({ id }: { id: string }) {
     return () => controller.abort();
   }, [id]);
 
-  const submitting = detail?.status === "submitting";
+  const submitting = IN_FLIGHT.includes(detail?.status ?? "");
+  const unverified = detail?.status === "submission_unverified";
   const employerUrl = detail?.application_url ? safeUrl(detail.application_url) : null;
 
   useEffect(() => {
@@ -95,6 +103,25 @@ function ApplicationHistory({ id }: { id: string }) {
     }
   }
 
+  async function resolve(arrived: boolean) {
+    const question = arrived
+      ? "Mark this application as submitted? Only do this if the employer has it."
+      : "Mark this as not received? You'll need a new preview before applying again.";
+    if (!window.confirm(question)) return;
+    setRunning(true);
+    setError("");
+    try {
+      setDetail(await api<ApplicationDetail>(`/applications/${id}/resolve`, {
+        method: "POST",
+        body: JSON.stringify({ arrived }),
+      }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t update the application.");
+    } finally {
+      setRunning(false);
+    }
+  }
+
   async function runPreview() {
     setRunning(true);
     setError("");
@@ -123,7 +150,7 @@ function ApplicationHistory({ id }: { id: string }) {
             <p className="text-sm text-slate-600">{detail.company}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            {detail.status !== "submitted" && !submitting && (
+            {!MAYBE_SENT.includes(detail.status) && !submitting && (
               <button type="button" className={buttonStyle} onClick={runPreview} disabled={running}>
                 {running ? "Running…" : live ? "Preview employer form" : "Run practice preview"}
               </button>
@@ -147,7 +174,32 @@ function ApplicationHistory({ id }: { id: string }) {
               {detail.submitted_by === "automation" ? " by Autonomous mode" : ""}.
               {detail.submission_target === "employer" ? " Employer submission." : " Practice submission."}{" "}
               <span className="font-mono">{detail.confirmation_ref}</span>
+              {detail.confirmation_evidence && (
+                <span className="mt-1 block">Evidence: {detail.confirmation_evidence}</span>
+              )}
             </p>
+          )}
+          {unverified && (
+            <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              <p>
+                JobApplier pressed Submit but never saw the employer confirm it, so it won’t send
+                this again on its own. Check your email or the employer’s site, then say what
+                happened.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={buttonStyle} disabled={running} onClick={() => resolve(true)}>
+                  The employer has it
+                </button>
+                <button type="button" className={dismissStyle} disabled={running} onClick={() => resolve(false)}>
+                  It didn’t go through
+                </button>
+                {employerUrl && (
+                  <a href={employerUrl} target="_blank" rel="noreferrer" className={linkStyle}>
+                    Open employer site
+                  </a>
+                )}
+              </div>
+            </div>
           )}
           {dialog}
           {detail.status_detail && <p className="text-sm text-slate-700">{detail.status_detail}</p>}

@@ -3,7 +3,16 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, UniqueConstraint, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,10 +21,23 @@ from app.models.base import Base, Timestamps, UserOwned, UUIDPrimaryKey, utcnow
 
 class Application(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     __tablename__ = "applications"
-    __table_args__ = (UniqueConstraint("user_id", "job_id"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "job_id"),
+        # One application per posting, even when several job rows list it (M20).
+        Index(
+            "uq_applications_user_posting",
+            "user_id",
+            "posting_key",
+            unique=True,
+            postgresql_where=text("posting_key IS NOT NULL"),
+        ),
+    )
 
     job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    # See app.services.applications.states: changed only through states.move.
     status: Mapped[str] = mapped_column(String(24), default="draft")
+    # The posting's identity: system, company board and posting or requisition id.
+    posting_key: Mapped[str | None] = mapped_column(String(300))
     live_preview_signature: Mapped[str | None] = mapped_column(String(64))
     screenshot: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     missing_fields: Mapped[list[str]] = mapped_column(JSONB, default=list)
@@ -30,6 +52,9 @@ class Application(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     submitted_by: Mapped[str | None] = mapped_column(String(12))  # user | automation
     submission_target: Mapped[str | None] = mapped_column(String(12))  # practice | employer
     confirmation_ref: Mapped[str | None] = mapped_column(String(64))
+    # What showed the submission arrived: the employer's confirmation text, a confirmation
+    # email, or the user's own word (M20).
+    confirmation_evidence: Mapped[str | None] = mapped_column(String(300))
     # The employer's application system: greenhouse | lever | ashby | workday (None: other).
     ats_kind: Mapped[str | None] = mapped_column(String(16))
     # A short message safe to show, e.g. why a run stopped. Never page text sent to AI.

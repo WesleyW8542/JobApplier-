@@ -1,9 +1,24 @@
 # Progress
 
-**Current milestone:** 19, Eligibility screening: complete, awaiting owner review.
+**Current milestone:** 20, Application state machine: complete, awaiting owner review.
 Phase 2 (M18–M27, the autonomous internship agent) is planned in ROADMAP.md; findings are
 in AUDIT.md.
-**Next:** 20, Application state machine.
+**Next:** 21, Browser automation overhaul.
+
+## Application state machine (M20)
+
+- `applications/states.py` holds the statuses, the allowed transitions and `move`, the only
+  code that changes a status; each change is recorded as an event. `stage` maps statuses to
+  the pipeline stages shown to users.
+- Submission commits `filling` before the browser opens and `confirming` just before Submit
+  is pressed (compare-and-set). A retried task finding `confirming` makes it
+  `submission_unverified`; nothing re-sends it. The user resolves it, or a confirmation
+  email received after the press does.
+- `posting_key` blocks a second application to the same posting from another job row.
+- Limits: opening, sign-in and validation happen inside one browser run, so they show as
+  "Filling the form" rather than separate states; a duplicate job still uses one draft task
+  (it ends as "duplicate"); different requisitions for the same role and company stay
+  separate applications.
 
 ## Eligibility screening (M19)
 

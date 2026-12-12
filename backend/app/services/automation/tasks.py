@@ -328,7 +328,16 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
     if not db.scalar(_recommended(db, task.user_id, eligible_only=True).where(Job.id == job.id)):
         raise TaskError("The posting no longer matches your application preferences.", retry=False)
     live = ctx.settings.employer_submission
-    detail = applications.prepare(db, task.user_id, job.id)
+    try:
+        detail = applications.prepare(db, task.user_id, job.id)
+    except applications.DuplicatePosting as exc:
+        # Another list carries the same posting and it already has an application.
+        return {
+            "job_id": str(job.id),
+            "application_id": str(exc.application_id),
+            "status": "duplicate",
+            "submitted": False,
+        }
     # A stable request id per task: a retried task doesn't add a second preview event.
     request_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}")
     detail = applications.dry_run(

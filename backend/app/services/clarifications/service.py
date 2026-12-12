@@ -7,13 +7,14 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.logging import redact
-from app.models.application import Application, ApplicationEvent
+from app.models.application import Application
 from app.models.automation import AutomationSettings
 from app.models.clarification import Clarification
 from app.models.jobs import Job
 from app.services.ai.router import AIRouter, AIUnavailableError, NoProviderConfiguredError
 from app.services.answers.schemas import AnswerIn
 from app.services.answers.service import create_answer
+from app.services.applications import states
 from app.services.applications.service import ApplicationNotFound, lock_application
 from app.services.clarifications import grounding, salary
 from app.services.clarifications.schemas import ApprovalIn, ClarificationOut, QuestionIn
@@ -154,25 +155,18 @@ def add_question(
         application = lock_application(db, user_id, application_id)
     except ApplicationNotFound as exc:
         raise ClarificationNotFound from exc
-    if application.submitted_at is not None:
-        raise ClarificationConflict("This application has already been submitted.")
+    if application.submitted_at is not None or application.status not in states.EDITABLE:
+        raise ClarificationConflict("This application is being sent or was already sent.")
     job = db.get(Job, application.job_id)
     item, created = ask(db, user_id, application, job, body.question, sensitive=body.sensitive)
     if not created:
         db.commit()
         return _out(item, job)
-    if application.status != "awaiting_answers":
-        application.status = "awaiting_answers"
+    if application.status != states.Status.AWAITING_ANSWERS:
+        states.move(db, application, states.Status.AWAITING_ANSWERS)
         application.screenshot = None
         application.missing_fields = []
         application.resume_attached = False
-        db.add(
-            ApplicationEvent(
-                user_id=user_id,
-                application_id=application.id,
-                status="awaiting_answers",
-            )
-        )
     db.commit()
     return _out(item, job)
 
@@ -289,14 +283,8 @@ def resolve(
         )
         .limit(1)
     )
-    if pending is None:
-        application.status = "ready_to_resume"
-        db.add(
-            ApplicationEvent(
-                user_id=user_id,
-                application_id=application.id,
-                status="ready_to_resume",
-            )
-        )
+    # Only one waiting on answers resumes: never one a browser holds or that was sent.
+    if pending is None and application.status in states.EDITABLE:
+        states.move(db, application, states.Status.READY_TO_RESUME)
     db.commit()
     return _out(item, job)

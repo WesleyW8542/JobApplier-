@@ -1,13 +1,14 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 19 (eligibility screening)._
+_Last updated: 2026-12-11, end of Milestone 20 (application state machine)._
 
 ## State
 Milestones 1–17 are implemented. Phase 2, the autonomous internship agent (M18–M27), is
 planned in ROADMAP.md. Start with AUDIT.md: it lists the measured root causes, so a new
-session doesn't need to re-read the codebase. M19 (screening on full postings) is done:
-see DECISIONS.md "Eligibility screening on full postings". Next is M20, the application
-state machine.
+session doesn't need to re-read the codebase. M19 (screening on full postings) and M20 (application state machine)
+are done: see DECISIONS.md "Eligibility screening on full postings" and "Application states".
+Change an application's status only through `applications/states.move`. Next is M21, the
+browser automation overhaul.
 
 ## Live employer submissions
 

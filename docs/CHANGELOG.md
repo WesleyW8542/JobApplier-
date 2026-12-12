@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Track each application through explicit states with every change made in one place. Submit is never pressed twice: a run that stops after pressing it, or a crash, leaves an "Unconfirmed submission" the user resolves (or a confirmation email does). Postings listed by several job lists, or one requisition under several locations, get one application. Submissions keep their confirmation evidence.
+
 - Screen internships on their full postings: fetch each shortlisted posting from the employer's job system, reject roles with requirements the user can't meet (PhD or master's only, graduation window, experience, major, season, full-time, country, closed), score relevance 0–100 with configurable apply and review thresholds, and show the score and the posting's own words on each job.
 
 - Attach the default transcript to application forms that ask for one, and show Résumé and Transcript slots on the Documents page. A required transcript that isn't uploaded stops the preview with a link to Documents.

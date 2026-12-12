@@ -21,6 +21,7 @@ from app.models.base import utcnow
 from app.models.email import EmailConnection
 from app.models.jobs import Job
 from app.models.recruitment import RecruitmentMessage
+from app.services.applications import states
 from app.services.automation import queue
 from app.services.credentials.vault import CredentialVault, VaultUnavailable
 from app.services.email import connections, oauth
@@ -110,7 +111,18 @@ def _apply_status(
     if app.recruitment_updated_at is not None and at < app.recruitment_updated_at:
         return False  # an older message never overrides a newer outcome
     app.recruitment_status, app.recruitment_updated_at = status, at
+    _confirm_by_mail(db, app, status, at)
     return True
+
+
+def _confirm_by_mail(db: Session, app: Application, status: str, at: datetime) -> None:
+    """An employer's "we received your application", sent after Submit was pressed, settles
+    a submission whose confirmation page never showed."""
+    if status != "applied" or app.status != states.Status.SUBMISSION_UNVERIFIED:
+        return
+    pressed = states.pressed_at(db, app)
+    if pressed is not None and at >= pressed:
+        states.mark_submitted(db, app, evidence="The employer's confirmation email arrived.", at=at)
 
 
 def _store(
@@ -292,6 +304,7 @@ def update_message(
         # A user correction is trusted, even for mail flagged as suspicious.
         app = db.scalar(select(Application).where(Application.id == record.application_id))
         app.recruitment_status, app.recruitment_updated_at = status, record.received_at
+        _confirm_by_mail(db, app, status, record.received_at)
         record.status_applied = status
     db.commit()
     return record

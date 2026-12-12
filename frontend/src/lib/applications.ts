@@ -6,13 +6,21 @@ export const APPLICATION_STATUS = {
   preview_ready: "Preview ready",
   preview_failed: "Preview failed",
   submitting: "Submitting",
+  filling: "Filling the form",
+  confirming: "Waiting for confirmation",
   submitted: "Submitted",
+  submission_unverified: "Unconfirmed submission",
   submit_failed: "Submission failed",
   needs_action: "Action needed",
   manual_only: "Apply on employer site",
 } as const;
 
 type ApplicationStatus = keyof typeof APPLICATION_STATUS;
+
+// A browser run holds these: nothing else may change them.
+export const IN_FLIGHT: readonly string[] = ["submitting", "filling", "confirming"];
+// Sent, or possibly sent: never dismissed or re-run.
+export const MAYBE_SENT: readonly string[] = ["confirming", "submitted", "submission_unverified"];
 
 export type Application = {
   id: string;
@@ -30,6 +38,8 @@ export type Application = {
   confirmation_ref: string | null;
   status_detail?: string | null;
   application_url?: string | null;
+  stage?: string;
+  confirmation_evidence?: string | null;
 };
 
 export type ApplicationDetail = Application & {

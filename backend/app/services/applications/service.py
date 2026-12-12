@@ -11,9 +11,10 @@ from app.models.automation import TaskRun
 from app.models.base import utcnow
 from app.models.clarification import Clarification
 from app.models.jobs import Job
-from app.services.applications import runner
+from app.services.applications import runner, states
 from app.services.applications.ats import targets
 from app.services.applications.schemas import ApplicationDetail, ApplicationEventOut, ApplicationOut
+from app.services.applications.states import Status
 from app.services.credentials.vault import CredentialVault
 from app.services.discovery.service import get_job
 from app.services.documents.storage import FileStorage
@@ -29,6 +30,18 @@ class AlreadySent(Exception):
 
 class NotReadyToSubmit(Exception):
     """Safe to show: why this application can't be submitted yet."""
+
+
+class DuplicatePosting(Exception):
+    """Another job row lists the same posting, and it already has an application."""
+
+    def __init__(self, application_id: uuid.UUID, company: str, title: str) -> None:
+        super().__init__(f"You already have an application for this posting: {company}, {title}.")
+        self.application_id = application_id
+
+
+class NotUnverified(Exception):
+    """Only a submission whose outcome is unknown can be resolved by the user."""
 
 
 def _owned(user_id: uuid.UUID):
@@ -63,6 +76,8 @@ def _out(application: Application, job: Job) -> ApplicationOut:
         status_detail=application.status_detail,
         action_reason=application.action_reason,
         application_url=job.application_url,
+        stage=states.stage(application.status, application.action_reason),
+        confirmation_evidence=application.confirmation_evidence,
     )
 
 
@@ -103,26 +118,50 @@ def get_detail(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -> Ap
     )
 
 
+def _same_posting(db: Session, user_id: uuid.UUID, key: str | None, job_id: uuid.UUID):
+    if key is None:
+        return None
+    return db.execute(
+        select(Application.id, Job.company, Job.title)
+        .join(Job, Job.id == Application.job_id)
+        .where(
+            Application.user_id == user_id,
+            Application.posting_key == key,
+            Application.job_id != job_id,
+        )
+    ).first()
+
+
 def prepare(db: Session, user_id: uuid.UUID, job_id: uuid.UUID) -> ApplicationDetail:
+    """The application for a job, created as a draft. The same posting reached through
+    another job row (two lists, two locations of one requisition) is refused."""
     existing = db.scalar(_owned(user_id).where(Application.job_id == job_id))
     if existing:
         return get_detail(db, user_id, existing.id)
-    if get_job(db, user_id, job_id) is None:
+    job = get_job(db, user_id, job_id)
+    if job is None:
         raise ApplicationNotFound
+    key = targets.posting_key(job.application_url)
+    if other := _same_posting(db, user_id, key, job_id):
+        raise DuplicatePosting(other.id, other.company, other.title)
 
+    # Any unique conflict (same job, or the same posting from a concurrent request) is a no-op.
     application_id = db.scalar(
         insert(Application)
-        .values(user_id=user_id, job_id=job_id)
-        .on_conflict_do_nothing(index_elements=[Application.user_id, Application.job_id])
+        .values(user_id=user_id, job_id=job_id, posting_key=key)
+        .on_conflict_do_nothing()
         .returning(Application.id)
     )
     if application_id is not None:
         db.add(ApplicationEvent(user_id=user_id, application_id=application_id, status="draft"))
         db.commit()
-    else:
-        existing = db.scalars(_owned(user_id).where(Application.job_id == job_id)).one()
-        application_id = existing.id
-    return get_detail(db, user_id, application_id)
+        return get_detail(db, user_id, application_id)
+    db.rollback()
+    existing = db.scalar(_owned(user_id).where(Application.job_id == job_id))
+    if existing is not None:
+        return get_detail(db, user_id, existing.id)
+    other = _same_posting(db, user_id, key, job_id)
+    raise DuplicatePosting(other.id, other.company, other.title)
 
 
 def _pending_questions(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -> bool:
@@ -179,27 +218,20 @@ def dry_run(
     Questions only the user can answer go to their inbox. ``live`` is the server's
     EMPLOYER_SUBMISSION switch: off, the form is a local copy and nothing leaves the machine."""
     application = lock_application(db, user_id, application_id)
-    if application.submitted_at is not None:  # never re-run a submitted application
+    # Never re-run one a browser is working on, or one that was (or may have been) sent.
+    if application.submitted_at is not None or application.status in states.LOCKED:
         db.commit()
         return get_detail(db, user_id, application_id)
     if not _replayed(db, user_id, application_id, request_id):
         job = db.get(Job, application.job_id)
         target = _target(job.application_url, live)
         if _pending_questions(db, user_id, application_id):
-            application.status = "awaiting_answers"
+            states.move(db, application, Status.AWAITING_ANSWERS)
         elif target is None:
-            application.status = "manual_only"
-            application.status_detail = _MANUAL
+            states.move(db, application, Status.MANUAL_ONLY, detail=_MANUAL)
         else:
             runner.preview(db, user_id, application, job, target, storage, live=live, vault=vault)
-        db.add(
-            ApplicationEvent(
-                user_id=user_id,
-                application_id=application_id,
-                request_id=request_id,
-                status=application.status,
-            )
-        )
+        states.stamp(db, application, request_id)
     db.commit()
     return get_detail(db, user_id, application_id)
 
@@ -232,11 +264,12 @@ def request_submit(
     if (
         _replayed(db, user_id, application_id, request_id)
         or application.submitted_at is not None
-        or application.status == "submitting"
+        or application.status == Status.SUBMITTING
+        or application.status in states.LOCKED
     ):
         db.commit()
         return get_detail(db, user_id, application_id), False
-    if application.status != "preview_ready" or application.missing_fields:
+    if application.status != Status.PREVIEW_READY or application.missing_fields:
         db.rollback()
         raise NotReadyToSubmit("Run the preview and fix missing fields before submitting.")
     if live != (application.live_preview_signature is not None):
@@ -245,16 +278,8 @@ def request_submit(
     if _pending_questions(db, user_id, application_id):
         db.rollback()
         raise NotReadyToSubmit("Answer the pending questions first.")
-    application.status = "submitting"
-    application.status_detail = None
-    db.add(
-        ApplicationEvent(
-            user_id=user_id,
-            application_id=application_id,
-            request_id=request_id,
-            status="submitting",
-        )
-    )
+    # This event counts toward the daily submission limit, attempt or not.
+    states.move(db, application, Status.SUBMITTING, detail=None, request_id=request_id)
     from app.services.automation import queue
 
     queue.enqueue(
@@ -279,9 +304,31 @@ def perform_submit(
     by: str,
 ) -> ApplicationDetail:
     """Fill the employer's form again from confirmed data and press its submit button.
-    Runs only for an application waiting in ``submitting``."""
+    Runs only for an application waiting in ``submitting``.
+
+    Each step is committed before the next: ``filling`` before the browser opens and
+    ``confirming`` just before Submit is pressed. A retried task (the worker died, a lease
+    ran out) finds one of them and never presses Submit a second time."""
     application = lock_application(db, user_id, application_id)
-    if application.status != "submitting":
+    if application.status == Status.FILLING:
+        # An earlier run stopped before pressing Submit. Safe, but let the user decide.
+        states.move(
+            db,
+            application,
+            Status.PREVIEW_READY,
+            detail="The last attempt stopped before pressing Submit. Submit again when ready.",
+        )
+        db.commit()
+        return get_detail(db, user_id, application_id)
+    if application.status == Status.CONFIRMING:
+        # An earlier run pressed Submit and never recorded what happened.
+        states.move(db, application, Status.SUBMISSION_UNVERIFIED, detail=runner.UNVERIFIED)
+        application.action_reason = "unconfirmed"
+        application.submitted_by = by
+        application.submission_target = "employer" if live else "practice"
+        db.commit()
+        return get_detail(db, user_id, application_id)
+    if application.status != Status.SUBMITTING:
         db.commit()
         return get_detail(db, user_id, application_id)
     if live != (application.live_preview_signature is not None):
@@ -290,15 +337,32 @@ def perform_submit(
     job = db.get(Job, application.job_id)
     target = _target(job.application_url, live)
     if target is None:
-        application.status = "manual_only"
-        application.status_detail = _MANUAL
+        states.move(db, application, Status.MANUAL_ONLY, detail=_MANUAL)
     elif _pending_questions(db, user_id, application_id):
-        application.status = "awaiting_answers"
+        states.move(db, application, Status.AWAITING_ANSWERS)
     else:
-        runner.submit(db, user_id, application, job, target, storage, vault, live=live, by=by)
-    db.add(
-        ApplicationEvent(user_id=user_id, application_id=application_id, status=application.status)
-    )
+        states.move(db, application, Status.FILLING, detail=None)
+        db.commit()  # from here the row is held by its status, not a lock
+
+        def pressing() -> None:
+            # Compare-and-set: only the run that set ``filling`` may press Submit.
+            db.flush()
+            db.refresh(application, with_for_update=True)
+            states.move(db, application, Status.CONFIRMING)
+            db.commit()
+
+        runner.submit(
+            db,
+            user_id,
+            application,
+            job,
+            target,
+            storage,
+            vault,
+            live=live,
+            by=by,
+            pressing=pressing,
+        )
     db.commit()
     return get_detail(db, user_id, application_id)
 
@@ -309,12 +373,8 @@ def cancel_submit(db: Session, user_id: uuid.UUID, application_id: uuid.UUID, re
         application = lock_application(db, user_id, application_id)
     except ApplicationNotFound:
         return
-    if application.status == "submitting":
-        application.status = "preview_ready"
-        application.status_detail = reason[:300]
-        db.add(
-            ApplicationEvent(user_id=user_id, application_id=application_id, status="preview_ready")
-        )
+    if application.status == Status.SUBMITTING:
+        states.move(db, application, Status.PREVIEW_READY, detail=reason)
     db.commit()
 
 
@@ -325,7 +385,7 @@ def dismiss(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -> None:
     from app.services.matching.schemas import MatchState
 
     application = lock_application(db, user_id, application_id)
-    if application.status in {"submitting", "submitted"}:
+    if application.status == Status.SUBMITTING or application.status in states.LOCKED:
         raise AlreadySent
     job = db.get(Job, application.job_id)
     if job is not None:
@@ -345,6 +405,36 @@ def dismiss(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -> None:
     )
     db.delete(application)
     db.commit()
+
+
+def resolve_unverified(
+    db: Session, user_id: uuid.UUID, application_id: uuid.UUID, *, arrived: bool
+) -> ApplicationDetail:
+    """The user checked an unconfirmed submission: it arrived (submitted, on their word),
+    or it didn't (back to a draft that needs a new preview before anything is sent)."""
+    application = lock_application(db, user_id, application_id)
+    if application.status != Status.SUBMISSION_UNVERIFIED:
+        db.rollback()
+        raise NotUnverified
+    if arrived:
+        states.mark_submitted(
+            db,
+            application,
+            evidence="You confirmed the employer received it.",
+        )
+    else:
+        states.move(
+            db,
+            application,
+            Status.DRAFT,
+            detail="You said the employer didn't receive it. Run a new preview to apply.",
+        )
+        application.action_reason = None
+        application.live_preview_signature = None
+        application.submitted_at = application.submitted_by = None
+        application.submission_target = application.confirmation_ref = None
+    db.commit()
+    return get_detail(db, user_id, application_id)
 
 
 def submissions_today(db: Session, user_id: uuid.UUID) -> int:

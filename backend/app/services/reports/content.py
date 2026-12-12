@@ -27,7 +27,8 @@ from app.services.discovery import service as discovery
 TOP_JOBS = 5
 LIST_ITEMS = 5
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ‪-‮⁦-⁩]+")
-REVIEW_STATUSES = ("needs_review", "preview_ready")
+# Waiting on the user: a preview to review, or a submission only they can confirm (M20).
+REVIEW_STATUSES = ("needs_review", "preview_ready", "submission_unverified")
 
 
 def clean(text: str | None, limit: int = 120) -> str:

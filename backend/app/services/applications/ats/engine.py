@@ -804,9 +804,11 @@ def run(
     timeout_ms: int | None = None,
     confirm_plan: Callable[[list[Planned]], bool] | None = None,
     transcript: FilePayload | None = None,
+    pressing: Callable[[], None] | None = None,
 ) -> FormRun:
     """Open the form, fill what the plan allows and, when ``submit`` is set and nothing
-    required is missing, submit it and wait for the confirmation."""
+    required is missing, submit it and wait for the confirmation. ``pressing`` runs just
+    before Submit is pressed: it records that point durably, and raising stops the run."""
     adapter = ADAPTERS[target.kind]()
     plan = decide
 
@@ -841,6 +843,7 @@ def run(
                     live,
                     confirm_plan,
                     transcript,
+                    pressing,
                 )
             finally:
                 browser.close()
@@ -856,7 +859,17 @@ def run(
 
 
 def _drive(
-    page, adapter, target, decide, resume, submit, account, live, confirm_plan, transcript=None
+    page,
+    adapter,
+    target,
+    decide,
+    resume,
+    submit,
+    account,
+    live,
+    confirm_plan,
+    transcript=None,
+    pressing=None,
 ) -> FormRun:
     try:
         page = adapter.open(page, target, submit=submit, account=account) or page
@@ -897,6 +910,8 @@ def _drive(
         return FormRun(planned, shot, note="preview_changed")
 
     before = page.locator("body").inner_text()
+    if pressing is not None:
+        pressing()
     adapter.submit(page)
     confirmation = _wait_for_text(page, _SUCCESS, 30_000 if live else 3_000, before)
     if confirmation is None:
