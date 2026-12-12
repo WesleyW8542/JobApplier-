@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Pause, Play } from "lucide-react";
 import { useReauth } from "@/components/reauth-dialog";
 import { api } from "@/lib/api";
+import { APPLICATION_STATUS, type Application } from "@/lib/applications";
 
 type AutomationSettings = {
   enabled: boolean;
@@ -131,6 +133,7 @@ const KIND_LABEL: Record<string, string> = {
   daily_report: "Daily report",
   urgent_alert: "Urgent alert",
   email_sync: "Check mailboxes",
+  submit_application: "Submit application",
 };
 
 const STATE_STYLE: Record<TaskRun["state"], string> = {
@@ -361,9 +364,77 @@ function StartApplying({ status, onStarted }: { status: AutomationStatus; onStar
 }
 
 
+const IN_PROGRESS = new Set<Application["status"]>(["draft", "ready_to_resume", "submitting"]);
+const NEEDS_YOU = new Set<Application["status"]>([
+  "preview_ready", "needs_review", "awaiting_answers", "needs_action", "manual_only", "preview_failed", "submit_failed",
+]);
+
+function statusStyle(status: Application["status"]): string {
+  if (status === "submitted") return "bg-emerald-100 text-emerald-800";
+  if (IN_PROGRESS.has(status)) return "bg-sky-100 text-sky-800";
+  if (status === "preview_failed" || status === "submit_failed") return "bg-rose-100 text-rose-800";
+  if (NEEDS_YOU.has(status)) return "bg-amber-100 text-amber-900";
+  return "bg-slate-100 text-slate-700";
+}
+
+/** What the worker is doing right now, and where each recent application stands. */
+function ApplicationActivity({ applications, tasks }: { applications: Application[]; tasks: TaskRun[] }) {
+  const running = tasks.filter((t) => t.state === "running");
+  const active = applications.filter((a) => IN_PROGRESS.has(a.status));
+  const searching = running.some((t) => t.kind === "discover" || t.kind === "match");
+  const filling = running.some((t) => t.kind === "prepare_draft");
+  const queued = tasks.filter((t) => t.state === "queued" && (t.kind === "prepare_draft" || t.kind === "submit_application")).length;
+  const waiting = applications.filter((a) => NEEDS_YOU.has(a.status)).length;
+
+  return (
+    <section aria-labelledby="activity-title" className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+      <div>
+        <h2 id="activity-title" className="font-semibold text-slate-900">Application activity</h2>
+        <p className="text-xs text-slate-600">Updates every 10 seconds.</p>
+      </div>
+      <div role="status" className="space-y-1 rounded-lg bg-slate-50 p-3 text-sm text-slate-800">
+        {active.map((a) => (
+          <p key={a.id}>
+            <span className="font-medium">{a.status === "submitting" ? "Sending" : "Filling the form for"}</span>{" "}
+            {a.title} at {a.company}
+            {a.status === "submitting" ? "…" : a.status === "ready_to_resume" ? " (resuming with your answers)…" : "…"}
+          </p>
+        ))}
+        {active.length === 0 && filling && <p><span className="font-medium">Opening an employer form…</span></p>}
+        {searching && <p><span className="font-medium">Looking for new jobs</span> posted in the last 24 hours…</p>}
+        {active.length === 0 && !filling && !searching && <p>Idle. Nothing is being filled or sent right now.</p>}
+        {queued > 0 && <p className="text-slate-600">{queued} application step(s) waiting in line.</p>}
+        {waiting > 0 && <p className="text-amber-900">{waiting} application(s) need you. Open one below.</p>}
+      </div>
+      {applications.length === 0 ? (
+        <p className="text-sm text-slate-700">No applications yet. Press Start applying to begin.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {applications.map((a) => (
+            <li key={a.id}>
+              <Link href={`/applications?id=${a.id}`} className="flex flex-wrap items-start justify-between gap-2 rounded-lg px-2 py-2.5 hover:bg-slate-50">
+                <span className="min-w-0">
+                  <span className="block font-medium text-indigo-700">{a.title}</span>
+                  <span className="text-sm text-slate-600">{a.company} · {when(a.updated_at)}</span>
+                  {a.status_detail && <span className="block text-xs text-slate-600">{a.status_detail}</span>}
+                </span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle(a.status)}`}>
+                  {APPLICATION_STATUS[a.status]}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link href="/applications" className="text-sm font-medium text-indigo-700 hover:underline">All applications</Link>
+    </section>
+  );
+}
+
 export function AutomationWorkspace() {
   const [status, setStatus] = useState<AutomationStatus | null>(null);
   const [tasks, setTasks] = useState<TaskRun[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -377,10 +448,12 @@ export function AutomationWorkspace() {
       Promise.all([
         api<AutomationStatus>("/automation/status", { signal: controller.signal }),
         api<TaskRun[]>("/automation/tasks?limit=50", { signal: controller.signal }),
+        api<Application[]>("/applications?limit=10", { signal: controller.signal }),
       ])
-        .then(([s, t]) => {
+        .then(([s, t, a]) => {
           setStatus(s);
           setTasks(t);
+          setApplications(a);
           setError("");
         })
         .catch((err: Error) => {
@@ -445,6 +518,8 @@ export function AutomationWorkspace() {
       </section>
 
       <StartApplying status={status} onStarted={load} />
+
+      <ApplicationActivity applications={applications} tasks={tasks} />
 
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-4">

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show which application automation is filling or sending, and each recent application's status, on the Automation page. Hide the practice portal when employer submission is on.
+
 - Approve reviewed applications without re-entering your password. Choosing Review or Autonomous mode still asks for it.
 
 - Fill live Greenhouse, Lever and Ashby forms when employer submission is enabled. Restrict live preview and submission network traffic.

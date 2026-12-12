@@ -27,9 +27,13 @@ export function PracticePortalPanel({ onUpdate }: { onUpdate: () => Promise<void
   const [allowRegistration, setAllowRegistration] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [live, setLive] = useState<boolean | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
+    api<{ employer_submission: boolean }>("/automation/status", { signal: controller.signal })
+      .then((status) => setLive(status.employer_submission))
+      .catch(() => setLive(false));
     api<Practice>("/portal/practice", { signal: controller.signal }).then(setPractice).catch((err) => {
       if (!controller.signal.aborted) setError(err.message);
     });
@@ -53,6 +57,9 @@ export function PracticePortalPanel({ onUpdate }: { onUpdate: () => Promise<void
       setBusy(false);
     }
   }
+
+  // The practice portal only exists for testing; hide it once real employer forms are on.
+  if (live !== false) return null;
 
   return (
     <section aria-labelledby="practice-portal-title" className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
