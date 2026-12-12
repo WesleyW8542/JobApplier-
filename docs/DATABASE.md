@@ -62,3 +62,8 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
     confirmation_ref.
 - `automation_settings`: operating_mode (dry_run/review/autonomous), submissions_daily_limit,
   mode_changed_at.
+
+### Columns added for live employer forms
+- `applications`: ats_kind, status_detail, action_reason, form_summary (JSONB of
+  label, answer and source) and live_preview_signature.
+- `automation_settings`: live_autonomous_approved (default false).

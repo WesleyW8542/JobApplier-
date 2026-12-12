@@ -31,6 +31,9 @@ class AutomationSettings(UUIDPrimaryKey, UserOwned, Timestamps, Base):
         String(12), default="dry_run", server_default="dry_run"
     )
     submissions_daily_limit: Mapped[int] = mapped_column(Integer, default=3, server_default="3")
+    live_autonomous_approved: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
     mode_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

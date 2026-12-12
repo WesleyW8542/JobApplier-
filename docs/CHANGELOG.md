@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Approve reviewed applications without re-entering your password. Choosing Review or Autonomous mode still asks for it.
+
+- Fill live Greenhouse, Lever and Ashby forms when employer submission is enabled. Restrict live preview and submission network traffic.
+
+- Show employer previews and require an explicit live opt-in for Autonomous submissions.
+
 - Start application automation from one button and save instructions for AI-drafted answers.
 
 - Schedule application summaries every few hours from the Reports page.

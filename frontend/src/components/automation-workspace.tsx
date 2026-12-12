@@ -26,6 +26,7 @@ type AutomationStatus = {
   worker_online: boolean;
   worker_last_seen: string | null;
   globally_paused: boolean;
+  employer_submission: boolean;
   operating_mode: Mode;
   max_operating_mode: Mode;
   submissions_today: number;
@@ -85,11 +86,15 @@ function ModeSection({ status, onSaved }: { status: AutomationStatus; onSaved: (
         {choice === "autonomous" && (
           <label className="flex gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
             <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-            I understand drafts will be submitted without asking me each time, up to my daily submission limit.
+            {status.employer_submission
+              ? "I authorize JobApplier to send eligible applications to employers without asking me each time."
+              : "I authorize automatic submissions to the practice portal."}
+            {" "}My daily submission limit still applies.
           </label>
         )}
         <p className="text-xs text-slate-600">
-          Submissions go only to the local practice portal in this build. Changing the mode asks for your password.
+          {status.employer_submission ? "Live employer submissions are enabled." : "Submissions use the practice portal."}
+          {" "}Changing the mode asks for your password.
           {status.submissions_today > 0 && ` Submitted today: ${status.submissions_today}.`}
         </p>
         <div className="flex items-center gap-3">
@@ -244,8 +249,8 @@ function SettingsForm({ initial, mode, onSaved }: {
           Prepare application drafts for eligible matches
         </label>
         <p className="text-xs text-slate-600">
-          Drafts use eligible postings with a verified date in the last 24 hours. In Autonomous mode, clean previews are submitted to the
-          practice portal; otherwise they wait for your review.
+          Drafts use eligible postings with a verified date in the last 24 hours.
+          Review mode waits for your approval. Autonomous mode submits complete applications within your limit.
         </p>
         <label className="block text-sm text-slate-700">
           Drafts per day
@@ -452,7 +457,7 @@ export function AutomationWorkspace() {
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs uppercase tracking-wide text-slate-500">Operating mode</p>
           <p className="font-semibold text-slate-900">{MODES.find((m) => m.value === status.operating_mode)?.label}</p>
-          <p className="text-xs text-slate-600">Set below. Only the practice portal receives submissions.</p>
+          <p className="text-xs text-slate-600">{status.employer_submission ? "Real employer forms" : "Practice forms"}</p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-xs uppercase tracking-wide text-slate-500">Next discovery</p>

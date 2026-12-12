@@ -4,6 +4,12 @@
 implemented; the 16–17 batch is awaiting owner review.
 **Next:** see "Beyond the roadmap" in HANDOFF.md.
 
+## Live employer submissions
+
+- Review displays filled answers from the employer form and requests destination-specific confirmation.
+- Live Autonomous sending requires a fresh password-confirmed opt-in and a matching form preview.
+
+
 ## Starting applications
 
 - Start applying starts discovery and draft preparation in an already approved operating mode.

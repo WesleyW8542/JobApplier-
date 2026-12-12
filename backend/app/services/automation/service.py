@@ -54,12 +54,16 @@ class ModeNotAllowed(Exception):
     """Safe to show."""
 
 
-def effective_mode(prefs: AutomationSettings, ceiling: str) -> str:
-    """The user's mode, never above what the server allows."""
+def effective_mode(prefs: AutomationSettings, ceiling: str, *, live: bool = False) -> str:
+    """The user's mode, capped by the server and by live submission approval."""
+    if live and not prefs.live_autonomous_approved:
+        ceiling = min(ceiling, "review", key=MODE_RANK.__getitem__)
     return min(prefs.operating_mode, ceiling, key=MODE_RANK.__getitem__)
 
 
-def next_review_application(db: Session, user_id: uuid.UUID) -> uuid.UUID | None:
+def next_review_application(
+    db: Session, user_id: uuid.UUID, *, live: bool = False
+) -> uuid.UUID | None:
     return db.scalar(
         select(Application.id)
         .where(
@@ -67,6 +71,9 @@ def next_review_application(db: Session, user_id: uuid.UUID) -> uuid.UUID | None
             Application.status == "preview_ready",
             Application.submitted_at.is_(None),
             Application.missing_fields == [],
+            Application.live_preview_signature.is_not(None)
+            if live
+            else Application.live_preview_signature.is_(None),
         )
         .order_by(Application.updated_at.desc(), Application.id)
         .limit(1)
@@ -74,7 +81,13 @@ def next_review_application(db: Session, user_id: uuid.UUID) -> uuid.UUID | None
 
 
 def set_mode(
-    db: Session, user_id: uuid.UUID, mode: str, ceiling: str, *, acknowledged: bool
+    db: Session,
+    user_id: uuid.UUID,
+    mode: str,
+    ceiling: str,
+    *,
+    acknowledged: bool,
+    live: bool = False,
 ) -> AutomationSettings:
     if MODE_RANK[mode] > MODE_RANK[ceiling]:
         raise ModeNotAllowed(f"This server allows modes up to {ceiling.replace('_', ' ')}.")
@@ -83,6 +96,7 @@ def set_mode(
     prefs = get_settings(db, user_id)
     if prefs.operating_mode != mode:
         prefs.operating_mode, prefs.mode_changed_at = mode, queue.now()
+    prefs.live_autonomous_approved = live and mode == "autonomous"
     db.commit()
     return prefs
 
@@ -117,11 +131,13 @@ def save_instructions(db: Session, user_id: uuid.UUID, instructions: list[str]) 
     db.commit()
 
 
-def start_applying(db: Session, user_id: uuid.UUID, ceiling: str, instructions: list[str]) -> bool:
+def start_applying(
+    db: Session, user_id: uuid.UUID, ceiling: str, instructions: list[str], *, live: bool = False
+) -> bool:
     prefs = get_settings(db, user_id, lock=True)
     if prefs.paused:
         raise ModeNotAllowed("Automation is paused. Resume it before starting.")
-    if effective_mode(prefs, ceiling) == "dry_run":
+    if effective_mode(prefs, ceiling, live=live) == "dry_run":
         raise ModeNotAllowed("Save Review or Autonomous mode first.")
     if prefs.drafts_daily_limit == 0:
         raise ModeNotAllowed("Set a daily draft limit above zero first.")

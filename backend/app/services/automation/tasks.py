@@ -247,7 +247,9 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
     request_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}")
     detail = applications.dry_run(db, task.user_id, detail.id, request_id, ctx.storage, live=live)
     prefs = _check_active(db, task.user_id)  # a pause pressed during the preview stops here
-    mode = automation_service.effective_mode(prefs, ctx.settings.max_operating_mode.value)
+    mode = automation_service.effective_mode(
+        prefs, ctx.settings.max_operating_mode.value, live=ctx.settings.employer_submission
+    )
     if detail.status == "awaiting_answers" and _draft_answers(
         ctx, db, task.user_id, detail.id, mode
     ):
@@ -259,7 +261,9 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
         prefs = automation_service.get_settings(db, task.user_id, lock=True)
     if (
         detail.status == "preview_ready"
-        and automation_service.effective_mode(prefs, ctx.settings.max_operating_mode.value)
+        and automation_service.effective_mode(
+            prefs, ctx.settings.max_operating_mode.value, live=ctx.settings.employer_submission
+        )
         == "autonomous"
         and prefs.enabled
         and not prefs.paused
@@ -269,7 +273,7 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
     ):
         submit_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}:submit")
         detail, queued = applications.request_submit(
-            db, task.user_id, detail.id, submit_id, by="automation"
+            db, task.user_id, detail.id, submit_id, by="automation", live=live
         )
         if queued:
             detail = _submit_requested(ctx, db, task.user_id, detail.id, by="automation")
@@ -290,6 +294,11 @@ def submit_application(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[s
     except ValueError as exc:
         raise TaskError("This task is missing its application.", retry=False) from exc
     by = "automation" if task.payload.get("by") == "automation" else "user"
+    if bool(task.payload.get("live")) != ctx.settings.employer_submission:
+        applications.cancel_submit(
+            db, task.user_id, application_id, "Submission target changed. Run a new preview."
+        )
+        raise TaskError("Submission target changed. Run a new preview.", retry=False)
     detail = _submit_requested(ctx, db, task.user_id, application_id, by=by)
     return {"application_id": str(detail.id), "status": detail.status}
 
@@ -300,7 +309,9 @@ def _submit_requested(
     prefs = _settings(db, user_id)
     if prefs is None or prefs.paused:
         raise TaskError("Automation is paused.", retry=False)
-    mode = automation_service.effective_mode(prefs, ctx.settings.max_operating_mode.value)
+    mode = automation_service.effective_mode(
+        prefs, ctx.settings.max_operating_mode.value, live=ctx.settings.employer_submission
+    )
     if mode == "dry_run":
         applications.cancel_submit(
             db, user_id, application_id, "Not submitted: you switched to Dry run mode."

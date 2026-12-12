@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.core.config import OperatingMode
 from app.models.application import Application, ApplicationEvent
 from app.services.applications import service as applications
+from app.services.applications.ats import engine
 from app.services.automation import service as automation
 from app.services.reports import content as report_content
 from app.worker import run_pending
@@ -137,6 +138,7 @@ def test_review_mode_submits_to_the_practice_copy_exactly_once(client, app, read
     paused = client.post(path, json=body, headers=H)
     assert paused.status_code == 409 and "paused" in paused.json()["detail"]
     assert client.post("/api/automation/resume", headers=H).is_success
+    _expire_reauth(app)  # approving a reviewed preview needs a session, not a fresh password
     queued = client.post(path, json=body, headers=H)
     assert queued.status_code == 200, queued.text
     assert queued.json()["status"] == "submitting"
@@ -164,8 +166,54 @@ def test_review_mode_submits_to_the_practice_copy_exactly_once(client, app, read
     assert [e["status"] for e in result["events"]].count("submitted") == 1
     assert client.get("/api/automation/status").json()["submissions_today"] == 1
 
-    _expire_reauth(app)
-    assert client.post(path, json=body, headers=H).status_code == 403
+
+def test_live_review_checks_the_actual_preview_again_before_submit(client, app, ready, monkeypatch):
+    application_id = ready["application"]["id"]
+    path = f"/api/applications/{application_id}"
+    original_router = engine._router
+
+    def local_form(target, live, replica, *, submit=False):
+        assert live
+        # Serve the local replica even while exercising the live submission decisions.
+        return original_router(target, False, replica)
+
+    monkeypatch.setattr(engine, "_router", local_form)
+    app.state.settings.employer_submission = True
+    assert set_mode(client, "review").status_code == 200
+
+    def submit(target="employer"):
+        return client.post(
+            f"{path}/submit",
+            headers=H,
+            json={"request_id": str(uuid.uuid4()), "confirm": True, "target": target},
+        )
+
+    assert submit("practice").status_code == 409
+    assert submit().status_code == 409  # Original preview was practiced.
+    preview = client.post(f"{path}/dry-run", headers=H, json={"request_id": str(uuid.uuid4())})
+    assert preview.json()["live_preview_ready"]
+    profile = client.get("/api/profile").json()
+    profile["full_name"] = "Synthetic Updated Name"
+    assert client.put("/api/profile", headers=H, json=profile).is_success
+    assert submit().json()["status"] == "submitting"
+    run_pending(ctx_for(app), app.state.sessionmaker)
+    changed = client.get(path).json()
+    assert changed["status"] == "preview_ready" and changed["submitted_at"] is None
+    assert "changed" in changed["status_detail"]
+    assert submit().json()["status"] == "submitting"
+    run_pending(ctx_for(app), app.state.sessionmaker)
+    sent = client.get(path).json()
+    assert sent["status"] == "submitted" and sent["submission_target"] == "employer"
+
+
+def test_changing_to_live_requires_new_autonomous_approval(client, app):
+    register(client, "live-approval@example.org")
+    app.state.settings.max_operating_mode = OperatingMode.AUTONOMOUS
+    assert set_mode(client, "autonomous", acknowledge_autonomous=True).status_code == 200
+    app.state.settings.employer_submission = True
+    assert client.get("/api/automation/status").json()["operating_mode"] == "review"
+    assert set_mode(client, "autonomous", acknowledge_autonomous=True).status_code == 200
+    assert client.get("/api/automation/status").json()["operating_mode"] == "autonomous"
 
 
 def test_unready_applications_are_not_submitted(client, app):

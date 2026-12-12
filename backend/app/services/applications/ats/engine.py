@@ -6,9 +6,10 @@ Two network modes:
   request is answered inside the browser. Navigations to the posting's host get a local
   copy of that system's form (``replicas/``); everything else is blocked. Nothing leaves
   the machine, so "submitting" only reaches the copy.
-* **Live** (``live=True``): pages load from the real system. Page navigations stay on that
-  system's hosts, data-sending requests go only to it, its upload storage and its CAPTCHA
-  provider, and private network addresses are always refused.
+* **Live** (``live=True``): pages load from the real system. Previews only read (plus the
+  read-only form queries in ``_READ_POSTS``). Submissions send data only to the recognized
+  system, its upload storage and its CAPTCHA provider. Page navigations stay on the
+  system's hosts and private network addresses are always refused.
 
 Safety rules the engine keeps in both modes:
 
@@ -31,7 +32,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from app.services.applications.ats import page as form
 from app.services.applications.ats.planning import Planned, Question
-from app.services.applications.ats.targets import Target
+from app.services.applications.ats.targets import Target, detect
 
 REPLICAS = Path(__file__).parent / "replicas"
 _MAX_PAGES = 10
@@ -43,15 +44,17 @@ _ATS_HOSTS = {
     "ashby": (r"(^|\.)ashbyhq\.com$", r"(^|\.)ashbyprd\.com$"),
     "workday": (r"\.myworkdayjobs\.com$", r"(^|\.)myworkday\.com$", r"(^|\.)workday\.com$"),
 }
-# Upload storage and CAPTCHA widgets the systems rely on. Loading a CAPTCHA widget is not
-# solving it: a visible challenge still stops the run.
-_SHARED_POST_HOSTS = (
+# Read-only endpoints some systems call with POST just to render the form (Ashby's page
+# loads its questions from a GraphQL query). Allowed during previews too.
+_READ_POSTS = {"ashby": (r"^/api/non-user-graphql",)}
+# Upload storage and CAPTCHA widgets used while submitting. Loading a CAPTCHA widget is not
+# solving it: a visible challenge still stops the run and hands over to the user.
+_SUBMIT_HOSTS = (
     r"(^|\.)amazonaws\.com$",
     r"(^|\.)google\.com$",
     r"(^|\.)gstatic\.com$",
     r"(^|\.)recaptcha\.net$",
     r"(^|\.)hcaptcha\.com$",
-    r"^challenges\.cloudflare\.com$",
 )
 _CSP = (
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
@@ -127,7 +130,7 @@ def _matches(host: str, patterns) -> bool:
     return any(re.search(p, host) for p in patterns)
 
 
-def _router(target: Target, live: bool, replica: str):
+def _router(target: Target, live: bool, replica: str, *, submit: bool = False):
     def handle(route: Route) -> None:
         request = route.request
         host = (urlsplit(request.url).hostname or "").lower()
@@ -153,11 +156,13 @@ def _router(target: Target, live: bool, replica: str):
         if request.is_navigation_request() and request.frame.parent_frame is None and not own:
             route.abort()
             return
-        if request.method not in {"GET", "HEAD", "OPTIONS"} and not (
-            own or _matches(host, _SHARED_POST_HOSTS)
-        ):
-            route.abort()
-            return
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            path = urlsplit(request.url).path
+            reading = own and any(re.match(p, path) for p in _READ_POSTS.get(target.kind, ()))
+            sending = submit and (own or _matches(host, _SUBMIT_HOSTS))
+            if not (reading or sending):
+                route.abort()
+                return
         route.continue_()
 
     return handle
@@ -386,6 +391,7 @@ def run(
     account: AccountFor | None = None,
     replica: str | None = None,
     timeout_ms: int | None = None,
+    confirm_plan: Callable[[list[Planned]], bool] | None = None,
 ) -> FormRun:
     """Open the form, fill what the plan allows and, when ``submit`` is set and nothing
     required is missing, submit it and wait for the confirmation."""
@@ -401,10 +407,12 @@ def run(
                     locale="en-US",
                     viewport={"width": 1280, "height": 1600},
                 )
-                context.route("**/*", _router(target, live, html))
+                context.route("**/*", _router(target, live, html, submit=submit))
                 page = context.new_page()
                 page.set_default_timeout(timeout_ms or (20_000 if live else 4_000))
-                return _drive(page, adapter, target, decide, resume, submit, account, live)
+                return _drive(
+                    page, adapter, target, decide, resume, submit, account, live, confirm_plan
+                )
             finally:
                 browser.close()
     except (NeedsHuman, EngineError):
@@ -418,17 +426,25 @@ def run(
         ) from exc
 
 
-def _drive(page, adapter, target, decide, resume, submit, account, live) -> FormRun:
+def _drive(page, adapter, target, decide, resume, submit, account, live, confirm_plan) -> FormRun:
     try:
         adapter.open(page, target, submit=submit, account=account)
     except _StopForPreview:
         return FormRun([], page.screenshot(full_page=True), note="sign_in_first")
     _check_blockers(page)
+    if live and detect(page.url) != target:
+        raise NeedsHuman(
+            "target_changed", "The employer redirected to a different page. Review it manually."
+        )
 
     planned: list[Planned] = []
     for _ in range(_MAX_PAGES):
         questions = form.read_questions(page)
+        if live and not questions:
+            raise EngineError("The employer application form could not be found. Open it manually.")
         page_plan = decide(questions)
+        if live and confirm_plan is not None and not confirm_plan(page_plan):
+            return FormRun(page_plan, page.screenshot(full_page=True), note="preview_changed")
         for entry in form.fill(page, page_plan, resume):
             entry.source, entry.value, entry.fix = "missing", None, "fill"
         planned.extend(page_plan)
@@ -441,8 +457,15 @@ def _drive(page, adapter, target, decide, resume, submit, account, live) -> Form
         raise EngineError("The application had more pages than expected.")
 
     shot = page.screenshot(full_page=True)
+    if live and detect(page.url) != target:
+        raise NeedsHuman(
+            "target_changed", "The employer redirected to a different page. Review it manually."
+        )
     if not submit:
         return FormRun(planned, shot)
+
+    if confirm_plan is not None and not confirm_plan(planned):
+        return FormRun(planned, shot, note="preview_changed")
 
     before = page.locator("body").inner_text()
     adapter.submit(page)

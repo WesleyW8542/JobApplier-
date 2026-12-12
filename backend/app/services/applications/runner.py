@@ -5,6 +5,8 @@ Callers hold the application row lock and commit afterwards. Nothing here sends 
 text to an AI model: answers come from confirmed data (see ``ats.planning``).
 """
 
+import hashlib
+import json
 import secrets
 import uuid
 from datetime import date
@@ -242,6 +244,20 @@ def _needs_human(application: Application, exc: engine.NeedsHuman) -> None:
         application.screenshot = exc.screenshot
 
 
+def _preview_signature(target: Target, plan: list[Planned], resume: FilePayload | None) -> str:
+    resume_digest = (
+        hashlib.sha256(resume["buffer"]).hexdigest()
+        if resume is not None and any(entry.source == "file" for entry in plan)
+        else None
+    )
+    data = [
+        target.apply_url,
+        resume_digest,
+        [[p.question.key, p.question.kind, p.question.required, p.source, p.value] for p in plan],
+    ]
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
+
+
 def preview(
     db: Session,
     user_id: uuid.UUID,
@@ -255,6 +271,15 @@ def preview(
     resume = _resume(db, user_id, storage)
     facts = facts_for(db, user_id, application, job, resume["name"] if resume else None)
     application.ats_kind = target.kind
+    application.live_preview_signature = None
+    if live and target.kind == "workday":
+        _needs_human(
+            application,
+            engine.NeedsHuman(
+                "sign_in", "Workday requires sign-in before preview. Apply on the employer's site."
+            ),
+        )
+        return
     try:
         result = engine.run(
             target, lambda qs: plan_answers(qs, facts), resume, submit=False, live=live
@@ -270,6 +295,8 @@ def preview(
         application.resume_attached = False
         return
     _record(db, user_id, application, job, result)
+    if live and application.status == "preview_ready":
+        application.live_preview_signature = _preview_signature(target, result.planned, resume)
 
 
 def submit(
@@ -288,6 +315,14 @@ def submit(
     facts = facts_for(db, user_id, application, job, resume["name"] if resume else None)
     application.ats_kind = target.kind
     account = None
+    if target.kind == "workday" and live:
+        _needs_human(
+            application,
+            engine.NeedsHuman(
+                "sign_in", "Workday requires sign-in before preview. Apply on the employer's site."
+            ),
+        )
+        return
     if target.kind == "workday":
         account = _account_provider(db, vault, user_id, target, job)
     try:
@@ -298,6 +333,13 @@ def submit(
             submit=True,
             live=live,
             account=account,
+            confirm_plan=(
+                lambda plan: (
+                    _preview_signature(target, plan, resume) == application.live_preview_signature
+                )
+            )
+            if live
+            else None,
         )
     except engine.NeedsHuman as exc:
         _needs_human(application, exc)
@@ -307,7 +349,13 @@ def submit(
         application.status_detail = str(exc)[:300]
         return
     if not result.submitted:
-        _record(db, user_id, application, job, result)  # the form asked something new
+        _record(db, user_id, application, job, result)
+        application.live_preview_signature = None
+        if live and application.status == "preview_ready":
+            application.live_preview_signature = _preview_signature(target, result.planned, resume)
+            application.status_detail = (
+                "The employer form or answers changed. Review the updated preview."
+            )
         return
     if account is not None:
         _activate_account(db, user_id, target.host)

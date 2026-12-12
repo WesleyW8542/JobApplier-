@@ -2,11 +2,14 @@ export const APPLICATION_STATUS = {
   draft: "Draft created",
   awaiting_answers: "Awaiting answers",
   ready_to_resume: "Ready to resume",
-  needs_review: "Dry run needs review",
-  preview_ready: "Dry run ready",
-  preview_failed: "Dry run failed",
-  submitted: "Submitted to the practice portal",
+  needs_review: "Preview needs review",
+  preview_ready: "Preview ready",
+  preview_failed: "Preview failed",
+  submitting: "Submitting",
+  submitted: "Submitted",
   submit_failed: "Submission failed",
+  needs_action: "Action needed",
+  manual_only: "Apply on employer site",
 } as const;
 
 type ApplicationStatus = keyof typeof APPLICATION_STATUS;
@@ -25,9 +28,13 @@ export type Application = {
   submitted_by: "user" | "automation" | null;
   submission_target: string | null;
   confirmation_ref: string | null;
+  status_detail?: string | null;
+  application_url?: string | null;
 };
 
 export type ApplicationDetail = Application & {
+  live_preview_ready?: boolean;
+  form_summary?: { label: string; answer: string; source: string }[];
   events: { id: string; status: ApplicationStatus; created_at: string }[];
 };
 

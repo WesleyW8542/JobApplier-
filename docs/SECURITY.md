@@ -32,7 +32,7 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | Profile input validation (http(s)-only URLs, bounded lengths and lists) | ✅ M2 |
 | Cross-user isolation tests (`tests/test_isolation.py`) | ✅ M2 (extended each milestone) |
 | AI "Log in" runs only the official CLI sign-in (local-only, allowlisted env, output never read, one at a time, 10-min kill); Disconnect never logs the CLI out (D36) | ✅ post-M17 |
-| Recent re-authentication for reveal, export, mode changes and submission | ✅ M2 mechanism (`RecentAuthDep`), used from M10 |
+| Recent re-authentication for reveal, export and mode changes. Approving a reviewed preview needs a signed-in session and an in-app confirmation | ✅ M2 mechanism (`RecentAuthDep`), used from M10 |
 | Upload validation: content-based type detection, 10 MB cap, PDF and DOCX only, macro, encryption and zip-bomb rejection, server-generated storage names, sanitized display names, `nosniff` downloads | ✅ M3 |
 | Knowledge base: paths validated as DB keys (never filesystem paths), per-file and per-user caps, zip import checks declared size before reading, skips `.obsidian/`, never overwrites; FTS queries built from `[a-z0-9]` tokens only; markdown preview renders no raw HTML and no remote images | ✅ M4 |
 | Company-specific saved answers never reused for another company | ✅ M4 |
@@ -56,6 +56,7 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | Security headers (nosniff, frame DENY, no-referrer, COOP) and `no-store` on API responses | ✅ M17 |
 | Account deletion (password + typed email; cascades every table; files and Gmail grants removed) | ✅ M17 |
 | Route sweep: every non-public API route rejects unauthenticated requests (test) | ✅ M17 |
+| Live employer forms: off by default (`EMPLOYER_SUBMISSION`); detected system and host must match before filling; previews block write requests; submissions write only to the employer system, upload storage and CAPTCHA providers; reviewed form signature rechecked before Submit; separate Autonomous live opt-in; security checks, CAPTCHAs, verification and sign-in hand off to the user; job-page questions aimed at AI are skipped | ✅ post-M17 |
 | Password reset, email verification for JobApplier accounts, retention settings | ❌ Not implemented |
 
 ## Known gaps (Milestone 17 review)
@@ -67,8 +68,9 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 - **Screenshots:** they can show profile details. They're stored in the database like the
   profile and served `no-store`.
 - **Dependency audit:** not automated. Run `pip-audit` and `npm audit` before releases.
-- **Live portals and mail:** no live employer portal or live mailbox was exercised. Those
-  paths are tested against mocks and the practice portal.
+- **Live portals and mail:** no live employer form was submitted during development.
+  Greenhouse, Lever and Ashby are tested against local copies of their forms. Live
+  Workday is manual.
 
 ## Pre-commit checklist (every milestone)
 `git status` · `git diff --staged` · search the staged diff for `key|secret|token|password`

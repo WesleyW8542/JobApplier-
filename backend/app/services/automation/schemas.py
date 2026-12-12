@@ -77,6 +77,7 @@ class AutomationStatus(BaseModel):
     worker_online: bool
     worker_last_seen: datetime | None
     globally_paused: bool
+    employer_submission: bool = False
     operating_mode: str  # effective: the user's choice, capped by the server
     max_operating_mode: str
     submissions_today: int

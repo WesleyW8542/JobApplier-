@@ -92,6 +92,7 @@ def get_detail(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -> Ap
     application, job, _ = rows[0]
     return ApplicationDetail(
         **_out(application, job).model_dump(),
+        live_preview_ready=application.live_preview_signature is not None,
         form_summary=application.form_summary or [],
         events=[ApplicationEventOut.model_validate(event) for _, _, event in rows if event],
     )
@@ -209,6 +210,7 @@ def request_submit(
     request_id: uuid.UUID,
     *,
     by: str,
+    live: bool = False,
 ) -> tuple[ApplicationDetail, bool]:
     """Approve a reviewed preview for submission. The background worker submits it.
     Returns the detail and whether a new submission was queued. Callers check the user's
@@ -225,6 +227,9 @@ def request_submit(
     if application.status != "preview_ready" or application.missing_fields:
         db.rollback()
         raise NotReadyToSubmit("Run the preview and fix missing fields before submitting.")
+    if live != (application.live_preview_signature is not None):
+        db.rollback()
+        raise NotReadyToSubmit("Run a new preview for the current submission target first.")
     if _pending_questions(db, user_id, application_id):
         db.rollback()
         raise NotReadyToSubmit("Answer the pending questions first.")
@@ -245,7 +250,7 @@ def request_submit(
         user_id,
         "submit_application",
         f"submit:{application_id}:{request_id}",
-        payload={"application_id": str(application_id), "by": by},
+        payload={"application_id": str(application_id), "by": by, "live": live},
     )
     db.commit()
     return get_detail(db, user_id, application_id), True
@@ -266,6 +271,9 @@ def perform_submit(
     application = lock_application(db, user_id, application_id)
     if application.status != "submitting":
         db.commit()
+        return get_detail(db, user_id, application_id)
+    if live != (application.live_preview_signature is not None):
+        cancel_submit(db, user_id, application_id, "Submission target changed. Run a new preview.")
         return get_detail(db, user_id, application_id)
     job = db.get(Job, application.job_id)
     target = targets.detect(job.application_url)

@@ -16,6 +16,7 @@ class Application(UUIDPrimaryKey, UserOwned, Timestamps, Base):
 
     job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String(24), default="draft")
+    live_preview_signature: Mapped[str | None] = mapped_column(String(64))
     screenshot: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     missing_fields: Mapped[list[str]] = mapped_column(JSONB, default=list)
     resume_attached: Mapped[bool] = mapped_column(default=False)

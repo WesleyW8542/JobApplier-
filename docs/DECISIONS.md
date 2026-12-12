@@ -446,3 +446,23 @@ A transaction-level advisory lock serializes checks of the same board.
 
 [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html) ·
 [Ashby public postings API](https://developers.ashbyhq.com/docs/public-job-posting-api)
+
+
+### Live employer forms (Greenhouse, Lever, Ashby)
+
+The browser engine fills the employer's own public form. Tests use local copies of each
+system's form. Live use requires `EMPLOYER_SUBMISSION=true`; the code default is off.
+
+- A live preview fills the form and never presses Submit. Its network policy blocks every
+  write request except the Ashby form-definition read.
+- A submission may write only to the employer system, upload storage and CAPTCHA
+  providers.
+- The app stores a signature of the reviewed form and answers. Before Submit, it fills
+  the form again and compares. If anything differs, it returns the application to
+  Review with a new preview instead of sending.
+- Autonomous live sending needs its own opt-in. A practice opt-in does not carry over.
+- Security checks, CAPTCHAs, email verification and sign-in stop the run as "Action
+  needed" with a link to the employer page. The app never tries to get past them.
+- Workday asks applicants to sign in and shows a Cloudflare check to automated
+  browsers. Live Workday postings are therefore marked manual.
+- Questions addressed to AI agents in job pages are treated as untrusted and skipped.

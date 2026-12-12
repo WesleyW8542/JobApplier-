@@ -24,6 +24,7 @@ class SubmitIn(BaseModel):
 
     request_id: uuid.UUID
     confirm: Literal[True]  # the user pressed "Submit" on a reviewed preview
+    target: Literal["practice", "employer"] = "practice"
 
 
 class DryRunIn(BaseModel):
@@ -67,5 +68,6 @@ class FormAnswer(BaseModel):
 
 
 class ApplicationDetail(ApplicationOut):
+    live_preview_ready: bool = False
     form_summary: list[FormAnswer] = []
     events: list[ApplicationEventOut]

@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from app.api.deps import AuthDep, DbDep, RecentAuthDep, SettingsDep
+from app.api.deps import AuthDep, DbDep, SettingsDep
 from app.services.applications import service
 from app.services.applications.schemas import (
     ApplicationDetail,
@@ -68,12 +68,14 @@ def dry_run_application(
 def submit_application(
     application_id: uuid.UUID,
     body: SubmitIn,
-    ctx: RecentAuthDep,
+    ctx: AuthDep,
     db: DbDep,
     settings: SettingsDep,
 ) -> ApplicationDetail:
     """Review mode: approve one reviewed preview. The background worker fills the form
     again and submits it; the status moves from ``submitting`` to the outcome."""
+    if (body.target == "employer") != settings.employer_submission:
+        raise HTTPException(409, "The submission target changed. Open a new preview.")
     prefs = automation.get_settings(db, ctx.user.id, lock=True)
     if settings.automation_paused or prefs.paused:
         raise HTTPException(409, "Automation is paused. Resume it before submitting.")
@@ -83,7 +85,12 @@ def submit_application(
         raise HTTPException(409, "You've reached today's submission limit.")
     try:
         detail, _ = service.request_submit(
-            db, ctx.user.id, application_id, body.request_id, by="user"
+            db,
+            ctx.user.id,
+            application_id,
+            body.request_id,
+            by="user",
+            live=settings.employer_submission,
         )
     except service.ApplicationNotFound as exc:
         raise HTTPException(404, "Application not found.") from exc

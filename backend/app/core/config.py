@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     # Safe default: nothing is ever submitted unless a user explicitly opts in.
     default_operating_mode: OperatingMode = OperatingMode.DRY_RUN
     # The most a user may choose (M17). Autonomous needs the server owner to raise this AND
-    # the user to opt in with a password check. Submissions only reach the practice portal.
+    # the user to opt in with a password check. Practice is the default submission target.
     max_operating_mode: OperatingMode = OperatingMode.REVIEW
     # Off: applications are filled and "submitted" on local copies of each employer's form
     # (Greenhouse, Lever, Ashby, Workday) and nothing leaves this machine. On: the same runs

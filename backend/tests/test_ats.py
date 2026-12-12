@@ -377,3 +377,50 @@ def test_workday_submission_creates_a_vault_login(client, app):
     # The generated password never appears in what the user or logs see.
     assert "Passw" not in str(done)
 
+
+
+class _Frame:
+    parent_frame = None
+
+
+class _Request:
+    def __init__(self, url, method="GET", navigation=False):
+        self.url, self.method, self._nav, self.frame = url, method, navigation, _Frame()
+
+    def is_navigation_request(self):
+        return self._nav
+
+
+class _Route:
+    def __init__(self, request):
+        self.request, self.outcome = request, None
+
+    def abort(self):
+        self.outcome = "abort"
+
+    def continue_(self):
+        self.outcome = "continue"
+
+
+def _decide_route(kind, url, method="GET", *, submit, navigation=False):
+    route = _Route(_Request(url, method, navigation))
+    engine._router(detect(URLS[kind]), True, "", submit=submit)(route)
+    return route.outcome
+
+
+def test_live_previews_only_read_and_submissions_only_reach_the_system():
+    ashby_form = "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiJobPosting"
+    assert _decide_route("ashby", ashby_form, "POST", submit=False) == "continue"
+    apply = "https://jobs.ashbyhq.com/api/applicationForm.submit"
+    assert _decide_route("ashby", apply, "POST", submit=False) == "abort"
+    assert _decide_route("ashby", apply, "POST", submit=True) == "continue"
+    upload = "https://grnhse-prod.s3.amazonaws.com/upload"
+    assert _decide_route("greenhouse", upload, "POST", submit=False) == "abort"
+    assert _decide_route("greenhouse", upload, "POST", submit=True) == "continue"
+    tracker = "https://analytics.example.com/collect"
+    assert _decide_route("greenhouse", tracker, "POST", submit=True) == "abort"
+    assert _decide_route("lever", "https://cdn.example.com/app.js", submit=False) == "continue"
+    away = "https://evil.example.com/phish"
+    assert _decide_route("lever", away, navigation=True, submit=True) == "abort"
+    assert _decide_route("lever", "https://127.0.0.1/admin", submit=True) == "abort"
+    assert _decide_route("lever", "http://jobs.lever.co/x", submit=True) == "abort"

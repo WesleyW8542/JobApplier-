@@ -6,6 +6,18 @@ _Last updated: 2026-12-11, end of Milestone 17._
 Milestones 1–15 are committed. The owner reviews and commits Milestones 16–17 manually.
 All roadmap milestones are implemented; anything further needs the owner's direction.
 
+## Live employer submissions
+
+EMPLOYER_SUBMISSION selects live employer forms. Practice previews cannot be submitted
+in live mode, and changed answers must be previewed again. A practice Autonomous
+opt-in does not authorize live automatic sending. Workday redirects users to manual
+application because its sign-in prevents a read-only preview.
+Security checks and CAPTCHAs end the run as Action needed with an employer link.
+The adapters were validated against local copies of each form. Supervise the first live
+submissions in Review mode. Submit needs a signed-in session, not a fresh password;
+the mode change is the password-protected step.
+
+
 ## Starting applications
 
 Automation's Start applying panel saves optional answer-writing instructions and queues

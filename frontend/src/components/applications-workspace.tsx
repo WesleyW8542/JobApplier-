@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { ApplicationQuestionForm } from "@/components/application-question-form";
 import { useReauth } from "@/components/reauth-dialog";
 import { api } from "@/lib/api";
+import { safeUrl } from "@/lib/jobs";
 import { APPLICATION_STATUS, RECRUITMENT_STATUS, type Application, type ApplicationDetail } from "@/lib/applications";
 
 const PAGE_SIZE = 25;
@@ -19,6 +20,7 @@ function ApplicationHistory({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
   const [mode, setMode] = useState("dry_run");
+  const [live, setLive] = useState(false);
   const { withReauth, dialog } = useReauth();
 
   useEffect(() => {
@@ -28,21 +30,42 @@ function ApplicationHistory({ id }: { id: string }) {
       .catch((err: Error) => {
         if (!controller.signal.aborted) setError(err.message);
       });
-    api<{ operating_mode: string }>("/automation/status", { signal: controller.signal })
-      .then((s) => setMode(s.operating_mode))
+    api<{ operating_mode: string; employer_submission: boolean }>("/automation/status", { signal: controller.signal })
+      .then((s) => {
+        setMode(s.operating_mode);
+        setLive(s.employer_submission);
+      })
       .catch(() => undefined);
     return () => controller.abort();
   }, [id]);
 
+  const submitting = detail?.status === "submitting";
+  const employerUrl = detail?.application_url ? safeUrl(detail.application_url) : null;
+
+  useEffect(() => {
+    if (!submitting) return;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => {
+      api<ApplicationDetail>(`/applications/${id}`, { signal: controller.signal })
+        .then(setDetail)
+        .catch(() => undefined);
+    }, 2500);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [id, submitting]);
+
   async function submit() {
-    if (!window.confirm("Submit this application to the practice portal? This can’t be undone.")) return;
+    const destination = live ? detail?.company ?? "the employer" : "the practice portal";
+    if (!window.confirm(`Submit this application to ${destination}?`)) return;
     setRunning(true);
     setError("");
     const requestId = crypto.randomUUID();
     try {
       setDetail(await withReauth(() => api<ApplicationDetail>(`/applications/${id}/submit`, {
         method: "POST",
-        body: JSON.stringify({ request_id: requestId, confirm: true }),
+        body: JSON.stringify({ request_id: requestId, confirm: true, target: live ? "employer" : "practice" }),
       })));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn’t submit.");
@@ -79,26 +102,51 @@ function ApplicationHistory({ id }: { id: string }) {
             <p className="text-sm text-slate-600">{detail.company}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            {detail.status !== "submitted" && (
+            {detail.status !== "submitted" && !submitting && (
               <button type="button" className={buttonStyle} onClick={runPreview} disabled={running}>
-                {running ? "Running…" : detail.status === "ready_to_resume" ? "Resume dry run" : "Run local preview"}
+                {running ? "Running…" : live ? "Preview employer form" : "Run practice preview"}
               </button>
             )}
             <p role="status" className="text-sm text-slate-700">{APPLICATION_STATUS[detail.status]}</p>
-            {mode !== "dry_run" && detail.status === "preview_ready" && detail.missing_fields.length === 0 && (
+            {mode !== "dry_run" && detail.status === "preview_ready" &&
+              Boolean(detail.live_preview_ready) === live && detail.missing_fields.length === 0 && (
               <button type="button" className={buttonStyle} disabled={running} onClick={submit}>
-                Submit to practice portal
+                {live ? "Submit to employer" : "Submit to practice portal"}
               </button>
             )}
           </div>
           {detail.status === "submitted" && (
             <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
               Submitted {detail.submitted_at ? new Date(detail.submitted_at).toLocaleString() : ""}
-              {detail.submitted_by === "automation" ? " by Autonomous mode" : ""}. Practice confirmation{" "}
-              <span className="font-mono">{detail.confirmation_ref}</span>. Nothing was sent to an employer.
+              {detail.submitted_by === "automation" ? " by Autonomous mode" : ""}.
+              {detail.submission_target === "employer" ? " Employer submission." : " Practice submission."}{" "}
+              <span className="font-mono">{detail.confirmation_ref}</span>
             </p>
           )}
           {dialog}
+          {detail.status_detail && <p className="text-sm text-slate-700">{detail.status_detail}</p>}
+          {detail.status === "preview_ready" && live && !detail.live_preview_ready && (
+            <p className="text-sm text-amber-800">Run an employer preview before submitting.</p>
+          )}
+          {(detail.status === "needs_action" || detail.status === "manual_only") &&
+            employerUrl && (
+              <a href={employerUrl} target="_blank" rel="noreferrer" className={linkStyle}>
+                Open employer application
+              </a>
+            )}
+          {!!detail.form_summary?.length && (
+            <div>
+              <h3 className="mb-2 font-medium text-slate-900">Application answers</h3>
+              <dl className="divide-y divide-slate-100 text-sm">
+                {detail.form_summary.map(({ label, answer }, index) => (
+                  <div key={index} className="py-2">
+                    <dt className="font-medium text-slate-900">{label}</dt>
+                    <dd className="whitespace-pre-wrap text-slate-700">{answer || "Blank"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
           {detail.recruitment_status && (
             <p className="text-sm text-slate-700">
               From your email: <span className="font-medium">{RECRUITMENT_STATUS[detail.recruitment_status] ?? detail.recruitment_status}</span>{" "}
@@ -122,7 +170,7 @@ function ApplicationHistory({ id }: { id: string }) {
               <Image
                 unoptimized
                 src={`/api/applications/${id}/screenshot?v=${encodeURIComponent(detail.updated_at)}`}
-                alt="Review screen from the local dry run"
+                alt="Application form preview"
                 width={1280}
                 height={720}
                 className="h-auto w-full max-w-3xl rounded-lg border border-slate-200"
