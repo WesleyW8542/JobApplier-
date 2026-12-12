@@ -12,6 +12,7 @@ import uuid
 from datetime import date
 
 from playwright.sync_api import FilePayload
+from pydantic import SecretStr
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -147,43 +148,55 @@ def _summary(planned: list[Planned]) -> list[dict[str, str]]:
 
 
 def _account_provider(
-    db: Session, vault: CredentialVault | None, user_id: uuid.UUID, target: Target, job: Job
-):
+    db: Session, vault: CredentialVault | None, user_id: uuid.UUID, job: Job
+) -> engine.Accounts:
+    """Employer-site logins from the vault. A site without a saved login gets a new one
+    with the user's email and their shared employer-site password (the user chose one
+    password for every site; it is shown on the Accounts page behind a password check)."""
+    from app.services.applications import verification_mail
     from app.services.credentials import service as credentials
     from app.services.credentials.schemas import AccountIn
 
-    def provide() -> engine.Login:
+    def login(host: str) -> engine.Login:
         if vault is None:
             raise engine.EngineError("The credential vault isn't available.")
         email = get_profile(db, user_id).email
         if not email:
-            raise engine.EngineError("Add your email to the profile: Workday logins use it.")
+            raise engine.EngineError("Add your email to the profile: employer accounts use it.")
         try:
             for account in credentials.list_accounts(db, user_id):
-                if account.domain == target.host and account.status in {
-                    "active",
-                    "needs_verification",
-                }:
-                    saved = credentials.open_for_portal(
-                        db, vault, user_id, account.id, domain=target.host
-                    )
+                if account.domain == host and account.status in {"active", "needs_verification"}:
+                    saved = credentials.open_for_portal(db, vault, user_id, account.id, domain=host)
                     return engine.Login(saved.username, saved.password, new=False)
-            # A new random password from the OS generator, stored only in the vault.
+            password = credentials.shared_password(db, vault, user_id, email)
             account = credentials.create_account(
                 db,
                 vault,
                 user_id,
-                AccountIn(domain=target.host, company=job.company[:200], username=email),
+                AccountIn(
+                    domain=host,
+                    company=job.company[:200],
+                    username=email,
+                    password=SecretStr(password),
+                ),
                 status="needs_verification",
             )
-            saved = credentials.open_for_portal(db, vault, user_id, account.id, domain=target.host)
-            return engine.Login(saved.username, saved.password, new=True)
+            return engine.Login(email, password, new=True)
         except (VaultUnavailable, credentials.AccountConflict) as exc:
             raise engine.EngineError(
-                "JobApplier couldn't open or save the Workday login in your vault."
+                "JobApplier couldn't open or save this employer's login in your vault."
             ) from exc
 
-    return provide
+    def verification(site: str, since) -> engine.Verification | None:
+        if vault is None:
+            return None
+        return verification_mail.find(db, vault, user_id, site, since)
+
+    def signed_in(host: str) -> None:
+        _activate_account(db, user_id, host)
+        db.commit()
+
+    return engine.Accounts(login=login, verification=verification, signed_in=signed_in)
 
 
 def _record(
@@ -267,22 +280,26 @@ def preview(
     storage: FileStorage,
     *,
     live: bool,
+    vault: CredentialVault | None = None,
 ) -> None:
     resume = _resume(db, user_id, storage)
     facts = facts_for(db, user_id, application, job, resume["name"] if resume else None)
     application.ats_kind = target.kind
     application.live_preview_signature = None
-    if live and target.kind == "workday":
-        _needs_human(
-            application,
-            engine.NeedsHuman(
-                "sign_in", "Workday requires sign-in before preview. Apply on the employer's site."
-            ),
-        )
-        return
+    # Live Workday and employer-site previews sign in (or create the account) to see the form.
+    account = (
+        _account_provider(db, vault, user_id, job)
+        if live and target.kind in {"workday", "site"}
+        else None
+    )
     try:
         result = engine.run(
-            target, lambda qs: plan_answers(qs, facts), resume, submit=False, live=live
+            target,
+            lambda qs: plan_answers(qs, facts),
+            resume,
+            submit=False,
+            live=live,
+            account=account,
         )
     except engine.NeedsHuman as exc:
         _needs_human(application, exc)
@@ -314,17 +331,9 @@ def submit(
     resume = _resume(db, user_id, storage)
     facts = facts_for(db, user_id, application, job, resume["name"] if resume else None)
     application.ats_kind = target.kind
-    account = None
-    if target.kind == "workday" and live:
-        _needs_human(
-            application,
-            engine.NeedsHuman(
-                "sign_in", "Workday requires sign-in before preview. Apply on the employer's site."
-            ),
-        )
-        return
-    if target.kind == "workday":
-        account = _account_provider(db, vault, user_id, target, job)
+    account = (
+        _account_provider(db, vault, user_id, job) if target.kind in {"workday", "site"} else None
+    )
     try:
         result = engine.run(
             target,
@@ -357,8 +366,6 @@ def submit(
                 "The employer form or answers changed. Review the updated preview."
             )
         return
-    if account is not None:
-        _activate_account(db, user_id, target.host)
     application.status = "submitted"
     application.status_detail = None
     application.action_reason = None

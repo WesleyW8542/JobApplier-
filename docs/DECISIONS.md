@@ -466,3 +466,29 @@ system's form. Live use requires `EMPLOYER_SUBMISSION=true`; the code default is
 - Workday asks applicants to sign in and shows a Cloudflare check to automated
   browsers. Live Workday postings are therefore marked manual.
 - Questions addressed to AI agents in job pages are treated as untrusted and skipped.
+
+
+### Employer sites, accounts and email verification
+
+At the user's request, JobApplier applies on any employer's own careers site and on live
+Workday, creating accounts where the site requires one.
+
+- Job boards and aggregators (jobright.ai, LinkedIn, Indeed and similar) stay manual.
+  Private and IP addresses are refused.
+- A run stays on the posting's registrable domain. Following the employer's own Apply
+  button may add the domain it leads to, for example the employer's iCIMS page.
+- Workday and employer-site previews may sign in, create the account and save form pages.
+  They never press the final Submit.
+- Every created account uses one shared password per user, the user's choice. It is
+  generated from the OS random source (`secrets`), never by an AI model. It is kept in the
+  vault as "Shared password for employer sites" and shown on the Accounts page after a
+  password check. It is never emailed: a password in an inbox would expose every account.
+- Verification emails are read from Gmail. Only senders on the employer's domain or a
+  known hiring system count, only links back to the same domain are opened, and codes
+  are typed, never logged or sent to AI.
+- Autonomous mode sends only Greenhouse, Lever and Ashby forms on its own. Every other
+  system waits for the user's Submit.
+- When Submit was pressed but no confirmation appeared, the application becomes Action
+  needed instead of being retried, to avoid duplicate applications.
+- Applications are prepared for every eligible role matching the user's title keywords.
+  The match score only orders the queue; without keywords the score threshold applies.

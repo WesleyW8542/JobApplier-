@@ -6,10 +6,13 @@ Two network modes:
   request is answered inside the browser. Navigations to the posting's host get a local
   copy of that system's form (``replicas/``); everything else is blocked. Nothing leaves
   the machine, so "submitting" only reaches the copy.
-* **Live** (``live=True``): pages load from the real system. Previews only read (plus the
-  read-only form queries in ``_READ_POSTS``). Submissions send data only to the recognized
-  system, its upload storage and its CAPTCHA provider. Page navigations stay on the
-  system's hosts and private network addresses are always refused.
+* **Live** (``live=True``): pages load from the real system. Greenhouse, Lever and Ashby
+  previews only read (plus the read-only form queries in ``_READ_POSTS``). Workday and other
+  employer sites need an account first, so their previews may sign in, create the account
+  and save form pages on the employer's own domain, but never press the final Submit.
+  Submissions send data only to the employer's system, its upload storage and its CAPTCHA
+  provider. Page navigations stay on the employer's domains and private network addresses
+  are always refused.
 
 Safety rules the engine keeps in both modes:
 
@@ -24,15 +27,17 @@ import ipaddress
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import Error, FilePayload, Page, Route, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
+from app.models.base import utcnow
 from app.services.applications.ats import page as form
 from app.services.applications.ats.planning import Planned, Question
-from app.services.applications.ats.targets import Target, detect
+from app.services.applications.ats.targets import Target, detect, site_of
 
 REPLICAS = Path(__file__).parent / "replicas"
 _MAX_PAGES = 10
@@ -109,8 +114,34 @@ class FormRun:
         return [p for p in self.planned if p.missing]
 
 
+@dataclass(frozen=True)
+class Verification:
+    """A verification link or code from the user's mailbox. Never logged or shown."""
+
+    code: str | None = field(default=None, repr=False)
+    link: str | None = field(default=None, repr=False)
+
+
+@dataclass
+class Accounts:
+    """How a run gets employer-site logins. ``login(host)`` returns the saved login for that
+    host, or a new one (``new=True``) to register with. ``verification(site, since)`` looks
+    in the user's mailbox for that site's verification email. ``signed_in(host)`` marks the
+    saved login as working."""
+
+    login: Callable[[str], Login]
+    verification: Callable[[str, datetime], Verification | None] = lambda site, since: None
+    signed_in: Callable[[str], None] = lambda host: None
+
+
 Decide = Callable[[list[Question]], list[Planned]]
-AccountFor = Callable[[], Login]
+AccountFor = Accounts | Callable[[], Login]
+
+
+def _accounts(account: AccountFor | None) -> Accounts | None:
+    if account is None or isinstance(account, Accounts):
+        return account
+    return Accounts(login=lambda host: account())
 
 
 # ---- network policy ------------------------------------------------------------------------
@@ -130,7 +161,23 @@ def _matches(host: str, patterns) -> bool:
     return any(re.search(p, host) for p in patterns)
 
 
-def _router(target: Target, live: bool, replica: str, *, submit: bool = False):
+class _Scope:
+    """The employer domains an employer-site run may navigate to and send data to. It starts
+    with the posting's own domain; following the employer's Apply link adds where it led."""
+
+    def __init__(self, target: Target) -> None:
+        self.sites = {site_of(target.host)}
+        self.following = False
+
+    def allows(self, host: str) -> bool:
+        return site_of(host) in self.sites
+
+
+def _router(
+    target: Target, live: bool, replica: str, *, submit: bool = False, scope: _Scope | None = None
+):
+    accounts = target.kind in {"workday", "site"}
+
     def handle(route: Route) -> None:
         request = route.request
         host = (urlsplit(request.url).hostname or "").lower()
@@ -152,13 +199,22 @@ def _router(target: Target, live: bool, replica: str, *, submit: bool = False):
         if urlsplit(request.url).scheme not in {"https", "data", "blob"} or _private(host):
             route.abort()
             return
-        own = _matches(host, _ATS_HOSTS[target.kind])
+        if target.kind == "site":
+            own = scope is not None and scope.allows(host)
+        else:
+            own = _matches(host, _ATS_HOSTS[target.kind])
         if request.is_navigation_request() and request.frame.parent_frame is None and not own:
-            route.abort()
-            return
+            if not (scope is not None and scope.following):
+                route.abort()
+                return
+            scope.sites.add(site_of(host))  # the employer's own Apply link led here
+            own = True
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             path = urlsplit(request.url).path
-            reading = own and any(re.match(p, path) for p in _READ_POSTS.get(target.kind, ()))
+            # Account sign-in and multi-page saves write to the employer before Submit.
+            reading = own and (
+                accounts or any(re.match(p, path) for p in _READ_POSTS.get(target.kind, ()))
+            )
             sending = submit and (own or _matches(host, _SUBMIT_HOSTS))
             if not (reading or sending):
                 route.abort()
@@ -246,6 +302,9 @@ class Adapter:
     kind = ""
     submit_selector = 'button[type="submit"], input[type="submit"]'
     submit_text = r"submit"
+    decide: Decide | None = None
+    scope: _Scope | None = None
+    live = False
 
     def open(self, page: Page, target: Target, *, submit: bool, account: AccountFor | None):
         page.goto(target.apply_url, wait_until="domcontentloaded")
@@ -308,11 +367,12 @@ class Workday(Adapter):
             '[data-automation-id="signInLink"], [data-automation-id="createAccountLink"], '
             '[data-automation-id="email"]'
         ).first.wait_for(state="visible")
-        if not submit:
-            raise _StopForPreview
+        if not submit and not self.live:
+            raise _StopForPreview  # practice previews never touch the vault
         if account is None:
             raise EngineError("Workday needs an account, and the vault isn't available.")
-        login = account()
+        since = utcnow()
+        login = account.login(target.host)
         if login.new:
             if _visible(page, '[data-automation-id="createAccountLink"]'):
                 page.locator('[data-automation-id="createAccountLink"]').first.click()
@@ -330,8 +390,12 @@ class Workday(Adapter):
             page.locator('[data-automation-id="password"]').fill(login.password)
             page.locator('[data-automation-id="signInSubmitButton"]').click()
         page.wait_for_timeout(400)
+        _check_blockers(page)
         body = page.locator("body").inner_text()
-        if re.search(r"verify your (?:email|account)|verification (?:email|link)", body, re.I):
+        if _VERIFY_TEXT.search(body) and not _visible(page, self._NEXT):
+            if not getattr(self, "_verified", False) and _verify(page, account, target.host, since):
+                self._verified = True
+                return self.open(page, target, submit=submit, account=account)
             raise NeedsHuman(
                 "verify_email",
                 "Workday sent a verification email. Open it, confirm the account, then press "
@@ -346,6 +410,7 @@ class Workday(Adapter):
                 page.screenshot(full_page=True),
             )
         page.locator(self._NEXT).first.wait_for(state="visible")
+        account.signed_in(target.host)
 
     def next_page(self, page):
         button = page.locator(self._NEXT).filter(visible=True)
@@ -366,6 +431,265 @@ class Workday(Adapter):
         return True
 
 
+_VERIFY_TEXT = re.compile(
+    r"verify your (?:e-?mail|account)|verification (?:e-?mail|code|link)|confirm your "
+    r"(?:e-?mail|account)|check your (?:e-?mail|inbox)|activate your account|"
+    r"we(?:'|’)ve sent (?:you )?(?:an? )?(?:e-?mail|code|link)|enter the code",
+    re.IGNORECASE,
+)
+_EXISTS = re.compile(
+    r"already (?:exists|registered|in use|taken|associated)|account (?:already )?exists|"
+    r"you already have an account",
+    re.IGNORECASE,
+)
+_CLICKABLE = "button, input[type=submit], input[type=button], [role=button], a"
+_LOGIN_FIELDS = (
+    "input[type=email], input[autocomplete=username], input[autocomplete=email], "
+    "input[name*=email i], input[id*=email i], input[name*=user i], input[id*=user i], "
+    "input[name*=login i], input[id*=login i]"
+)
+_CODE_FIELDS = (
+    "input[autocomplete=one-time-code], input[name*=code i], input[id*=code i], "
+    "input[name*=otp i], input[id*=otp i], input[aria-label*=code i], input[placeholder*=code i]"
+)
+# Counts the visible answerable controls outside page chrome (search boxes don't count).
+_FORM_SIZE = r"""() => {
+  const shown = (el) => { const b = el.getBoundingClientRect(); const s = getComputedStyle(el);
+    return (b.width > 0 || b.height > 0) && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const els = [...document.querySelectorAll('input, textarea, select')].filter((el) =>
+    shown(el) && !el.closest('header, nav, footer') &&
+    !['hidden', 'search', 'submit', 'button', 'password', 'image', 'reset'].includes(el.type) &&
+    !/search|keyword|query/i.test((el.name || '') + (el.id || '') + (el.placeholder || '')));
+  return { fields: els.length, file: els.some((el) => el.type === 'file') };
+}"""
+
+
+def _settle(page: Page) -> None:
+    try:
+        page.wait_for_load_state("domcontentloaded", timeout=15_000)
+        page.wait_for_load_state("networkidle", timeout=4_000)
+    except PlaywrightTimeout:
+        pass
+    page.wait_for_timeout(300)
+
+
+def _has_form(page: Page) -> bool:
+    if _visible(page, "input[type=password]"):
+        return False
+    size = page.evaluate(_FORM_SIZE)
+    return size["fields"] >= 4 or (size["file"] and size["fields"] >= 2)
+
+
+def _fill_all(page: Page, selector: str, value: str) -> int:
+    fields = page.locator(selector).filter(visible=True)
+    count = fields.count()
+    for index in range(count):
+        if fields.nth(index).get_attribute("type") not in {"checkbox", "radio", "hidden"}:
+            fields.nth(index).fill(value)
+    return count
+
+
+def _verify(page: Page, accounts: Accounts, host: str, since: datetime) -> bool:
+    """Finish an email verification from the user's mailbox: type the code, or open the
+    link (only links on the employer's own domain are ever returned). Polls ~90 s."""
+    found = None
+    for attempt in range(10):
+        found = accounts.verification(site_of(host), since)
+        if found is not None:
+            break
+        if attempt < 9:
+            page.wait_for_timeout(10_000)
+    if found is None:
+        return False
+    if found.code:
+        box = page.locator(_CODE_FIELDS).filter(visible=True)
+        if not box.count():
+            box = page.locator("input[type=text], input[type=tel], input:not([type])").filter(
+                visible=True
+            )
+            if box.count() != 1:
+                return False
+        box.first.fill(found.code)
+        _click_text(page, _CLICKABLE, r"^\s*(verify|confirm|continue|submit|next)\b")
+    elif found.link:
+        host_ok = urlsplit(found.link).hostname or ""
+        if site_of(host_ok) != site_of(host):
+            return False
+        page.goto(found.link, wait_until="domcontentloaded")
+    _settle(page)
+    return True
+
+
+class Site(Adapter):
+    """Any employer's own careers site, read with the general form reader: the job page,
+    its Apply button, an account when the site requires one, then the form (one or more
+    pages) and its final Submit button."""
+
+    kind = "site"
+    submit_selector = _CLICKABLE
+    submit_text = (
+        r"^\s*(submit( (my|your))?( application)?|send( my)? application|"
+        r"complete( my)? application|finish( application)?|apply)\s*$"
+    )
+    _APPLY = (
+        r"^\s*(apply( now| online| today)?|apply for (this|the) (job|position|role)|"
+        r"(start|begin)( your)? application|(sign|log) ?in to apply|i'?m interested)\s*$"
+    )
+    _NEXT = r"^\s*(next|continue|save (and|&) continue|next step|proceed)\s*(>|›|→)?\s*$"
+
+    def open(self, page, target, *, submit, account):
+        page.goto(target.apply_url, wait_until="domcontentloaded")
+        _settle(page)
+        signed_in = False
+        for _ in range(5):
+            _check_blockers(page)
+            if _visible(page, "input[type=password]"):
+                if signed_in:
+                    raise NeedsHuman(
+                        "sign_in",
+                        "The employer site still asks to sign in. Check the saved login under "
+                        "Accounts, or apply on the site yourself.",
+                        page.screenshot(full_page=True),
+                    )
+                page = self._account(page, target, account)
+                signed_in = True
+                if not _has_form(page):
+                    page.goto(target.apply_url, wait_until="domcontentloaded")
+                    _settle(page)
+                continue
+            if _has_form(page):
+                return page
+            following = self._apply(page)
+            if following is None:
+                raise EngineError(
+                    "Couldn't find an Apply button or application form on the employer's page. "
+                    "Open it and apply there."
+                )
+            page = following
+        raise EngineError("The employer's site kept changing pages. Open it and apply there.")
+
+    def _apply(self, page: Page) -> Page | None:
+        button = (
+            page.locator(_CLICKABLE)
+            .filter(has_text=re.compile(self._APPLY, re.I))
+            .filter(visible=True)
+        )
+        if not button.count():
+            return None
+        button = button.first
+        href = button.get_attribute("href") if button.evaluate("el => el.tagName") == "A" else None
+        before = list(page.context.pages)
+        self.scope.following = True
+        try:
+            if href and not href.startswith(("javascript:", "#", "mailto:")):
+                page.goto(urljoin(page.url, href), wait_until="domcontentloaded")
+            else:
+                button.click()
+                page.wait_for_timeout(1_500)
+            opened = [p for p in page.context.pages if p not in before]
+            if opened:
+                page = opened[-1]
+            _settle(page)
+        finally:
+            self.scope.following = False
+        return page
+
+    def _account(self, page: Page, target: Target, account: Accounts | None) -> Page:
+        host = (urlsplit(page.url).hostname or target.host).lower()
+        if account is None:
+            raise NeedsHuman(
+                "sign_in",
+                "This employer site needs an account, and JobApplier can't open your vault.",
+                page.screenshot(full_page=True),
+            )
+        since = utcnow()
+        login = account.login(host)
+        if login.new and _click_text(
+            page, _CLICKABLE, r"^\s*(create (an |new )?account|sign ?up|register|new user|join)"
+        ):
+            _settle(page)
+            self._register(page, login)
+            body = page.locator("body").inner_text()
+            if _EXISTS.search(body):
+                _click_text(page, _CLICKABLE, r"^\s*(sign|log) ?in")
+                _settle(page)
+                self._sign_in(page, login)
+        else:
+            self._sign_in(page, login)
+        _check_blockers(page)
+        body = page.locator("body").inner_text()
+        if _VERIFY_TEXT.search(body) and not _has_form(page):
+            verified = _verify(page, account, host, since)
+            still = _VERIFY_TEXT.search(page.locator("body").inner_text()) and not _has_form(page)
+            if not verified or (still and not _visible(page, "input[type=password]")):
+                raise NeedsHuman(
+                    "verify_email",
+                    "The employer sent a verification email. Open it, confirm the account, "
+                    "then press Retry here.",
+                    page.screenshot(full_page=True),
+                )
+            if _visible(page, "input[type=password]"):
+                self._sign_in(page, login)
+        if _visible(page, "input[type=password]") and _page_errors(page):
+            raise NeedsHuman(
+                "sign_in",
+                "The employer site didn't accept the saved login. Check it under Accounts, or "
+                "reset the password on the site and save the new one there.",
+                page.screenshot(full_page=True),
+            )
+        account.signed_in(host)
+        return page
+
+    def _register(self, page: Page, login: Login) -> None:
+        _fill_all(page, _LOGIN_FIELDS, login.username)
+        _fill_all(page, "input[type=password]", login.password)
+        if self.decide is not None:
+            questions = [
+                q for q in form.read_questions(page)
+                if not re.search(r"user ?name|e-?mail|password|log ?in", q.label, re.I)
+            ]
+            planned = self.decide(questions)
+            form.fill(page, planned, None)
+            if any(p.missing and p.question.required for p in planned):
+                raise NeedsHuman(
+                    "sign_in",
+                    "The employer's account form asks for something JobApplier can't fill. "
+                    "Create the account on the site with the shared password from Accounts.",
+                    page.screenshot(full_page=True),
+                )
+        if not _click_text(
+            page, _CLICKABLE, r"^\s*(create( an| my)? account|sign ?up|register|continue|submit)"
+        ):
+            raise EngineError("Couldn't find the employer's create-account button.")
+        _settle(page)
+
+    def _sign_in(self, page: Page, login: Login) -> None:
+        _fill_all(page, _LOGIN_FIELDS, login.username)
+        if not _visible(page, "input[type=password]"):
+            _click_text(page, _CLICKABLE, r"^\s*(next|continue)\b")
+            _settle(page)
+        _fill_all(page, "input[type=password]", login.password)
+        if not _click_text(page, _CLICKABLE, r"^\s*(sign ?in|log ?in|continue|submit|next)\b"):
+            raise EngineError("Couldn't find the employer's sign-in button.")
+        _settle(page)
+
+    def next_page(self, page):
+        clickable = page.locator(_CLICKABLE).filter(visible=True)
+        if clickable.filter(has_text=re.compile(self.submit_text, re.I)).count():
+            return False  # the last page: only the real Submit is left
+        button = clickable.filter(has_text=re.compile(self._NEXT, re.I))
+        if not button.count():
+            return False
+        before = page.locator("body").inner_text()
+        button.first.click()
+        _settle(page)
+        if page.locator("body").inner_text() == before:
+            errors = _page_errors(page)
+            detail = f" The page said: {' / '.join(errors)}" if errors else ""
+            raise EngineError(f"The employer's form didn't move to its next page.{detail}"[:300])
+        return True
+
+
 class _StopForPreview(Exception):
     pass
 
@@ -375,6 +699,7 @@ ADAPTERS: dict[str, type[Adapter]] = {
     "lever": Lever,
     "ashby": Ashby,
     "workday": Workday,
+    "site": Site,
 }
 
 
@@ -396,6 +721,9 @@ def run(
     """Open the form, fill what the plan allows and, when ``submit`` is set and nothing
     required is missing, submit it and wait for the confirmation."""
     adapter = ADAPTERS[target.kind]()
+    adapter.decide, adapter.live = decide, live
+    adapter.scope = scope = _Scope(target)
+    account = _accounts(account)
     html = replica if replica is not None else replica_html(target.kind)
     try:
         with sync_playwright() as playwright:
@@ -407,7 +735,7 @@ def run(
                     locale="en-US",
                     viewport={"width": 1280, "height": 1600},
                 )
-                context.route("**/*", _router(target, live, html, submit=submit))
+                context.route("**/*", _router(target, live, html, submit=submit, scope=scope))
                 page = context.new_page()
                 page.set_default_timeout(timeout_ms or (20_000 if live else 4_000))
                 return _drive(
@@ -428,11 +756,11 @@ def run(
 
 def _drive(page, adapter, target, decide, resume, submit, account, live, confirm_plan) -> FormRun:
     try:
-        adapter.open(page, target, submit=submit, account=account)
+        page = adapter.open(page, target, submit=submit, account=account) or page
     except _StopForPreview:
         return FormRun([], page.screenshot(full_page=True), note="sign_in_first")
     _check_blockers(page)
-    if live and detect(page.url) != target:
+    if live and target.kind != "site" and detect(page.url) != target:
         raise NeedsHuman(
             "target_changed", "The employer redirected to a different page. Review it manually."
         )
@@ -443,8 +771,6 @@ def _drive(page, adapter, target, decide, resume, submit, account, live, confirm
         if live and not questions:
             raise EngineError("The employer application form could not be found. Open it manually.")
         page_plan = decide(questions)
-        if live and confirm_plan is not None and not confirm_plan(page_plan):
-            return FormRun(page_plan, page.screenshot(full_page=True), note="preview_changed")
         for entry in form.fill(page, page_plan, resume):
             entry.source, entry.value, entry.fix = "missing", None, "fill"
         planned.extend(page_plan)
@@ -457,7 +783,7 @@ def _drive(page, adapter, target, decide, resume, submit, account, live, confirm
         raise EngineError("The application had more pages than expected.")
 
     shot = page.screenshot(full_page=True)
-    if live and detect(page.url) != target:
+    if live and target.kind != "site" and detect(page.url) != target:
         raise NeedsHuman(
             "target_changed", "The employer redirected to a different page. Review it manually."
         )
@@ -474,5 +800,13 @@ def _drive(page, adapter, target, decide, resume, submit, account, live, confirm
         _check_blockers(page)
         errors = _page_errors(page)
         detail = f" The page said: {' / '.join(errors)}" if errors else ""
+        if live:
+            # Submit was pressed: it may have gone through. Never retry blindly.
+            raise NeedsHuman(
+                "unconfirmed",
+                "JobApplier pressed Submit, but the employer didn't show a confirmation. Check "
+                f"your email or the employer's site before applying again.{detail}"[:300],
+                page.screenshot(full_page=True),
+            )
         raise EngineError(f"The form didn't confirm the submission.{detail}"[:300])
     return FormRun(planned, page.screenshot(full_page=True), True, confirmation)

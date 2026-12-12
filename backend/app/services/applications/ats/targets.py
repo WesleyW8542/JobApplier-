@@ -9,13 +9,26 @@ import re
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlsplit
 
-ATS_KINDS = ("greenhouse", "lever", "ashby", "workday")
+ATS_KINDS = ("greenhouse", "lever", "ashby", "workday", "site")
 ATS_LABELS = {
     "greenhouse": "Greenhouse",
     "lever": "Lever",
     "ashby": "Ashby",
     "workday": "Workday",
+    "site": "Employer site",
 }
+# Systems whose forms JobApplier knows exactly. Autonomous mode sends only these on its own;
+# everything else (including Workday) waits for the user's Submit.
+AUTONOMOUS_KINDS = frozenset({"greenhouse", "lever", "ashby"})
+# Job boards and aggregators: applying there isn't applying on the employer's site.
+_AGGREGATORS = (
+    "jobright.ai", "linkedin.com", "indeed.com", "glassdoor.com", "ziprecruiter.com",
+    "joinhandshake.com", "simplify.jobs", "wellfound.com", "builtin.com", "dice.com",
+    "monster.com", "careerbuilder.com", "google.com", "levels.fyi", "intern-list.com",
+    "github.com", "notion.site", "lensa.com", "talent.com", "adzuna.com", "jooble.org",
+)
+_HOST = re.compile(r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+_SECOND_LEVEL = {"co", "com", "ac", "org", "net", "gov", "edu"}
 
 _SEGMENT = re.compile(r"^[A-Za-z0-9._~-]{1,200}$")
 _GREENHOUSE_HOSTS = {
@@ -27,6 +40,8 @@ _GREENHOUSE_HOSTS = {
 _LEVER_HOSTS = {"jobs.lever.co", "jobs.eu.lever.co"}
 _WORKDAY_HOST = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}\.wd[0-9]{1,3}\.myworkdayjobs\.com$")
 _GREENHOUSE_ID = re.compile(r"^[0-9]{1,20}$")
+_KNOWN_SUFFIXES = (".greenhouse.io", ".lever.co", ".ashbyhq.com", "greenhouse.io", "lever.co",
+                   "ashbyhq.com")
 
 
 @dataclass(frozen=True)
@@ -39,6 +54,37 @@ class Target:
     @property
     def label(self) -> str:
         return ATS_LABELS[self.kind]
+
+
+def site_of(host: str) -> str:
+    """The registrable part of ``host`` (careers.example.co.uk -> example.co.uk), used to
+    keep an employer-site run on that employer's own domain."""
+    labels = host.lower().rstrip(".").split(".")
+    keep = 3 if len(labels) >= 3 and labels[-2] in _SECOND_LEVEL and len(labels[-1]) == 2 else 2
+    return ".".join(labels[-keep:])
+
+
+def detect_site(url: str | None) -> Target | None:
+    """Any other public employer page, filled with the general reader. Job aggregators,
+    IP addresses and non-public names are refused; so is anything ``detect`` recognises."""
+    if not url or len(url) > 2000 or detect(url) is not None:
+        return None
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return None
+    host = (parts.hostname or "").lower().rstrip(".")
+    if parts.scheme not in {"http", "https"} or parts.port or parts.username or parts.password:
+        return None
+    if not _HOST.fullmatch(host) or host.endswith((".local", ".internal", ".localhost")):
+        return None
+    if any(host == a or host.endswith("." + a) for a in _AGGREGATORS):
+        return None
+    if _WORKDAY_HOST.fullmatch(host) or host.endswith(_KNOWN_SUFFIXES):
+        return None  # a known system's URL that ``detect`` couldn't place: don't guess
+    path = parts.path or "/"
+    query = f"?{parts.query}" if parts.query else ""
+    return Target("site", host, f"https://{host}{path}{query}", site_of(host))
 
 
 def _segments(path: str) -> list[str] | None:

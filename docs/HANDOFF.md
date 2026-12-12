@@ -16,6 +16,10 @@ Security checks and CAPTCHAs end the run as Action needed with an employer link.
 The adapters were validated against local copies of each form. Supervise the first live
 submissions in Review mode. Submit needs a signed-in session, not a fresh password;
 the mode change is the password-protected step.
+Employer sites and live Workday are filled by the general reader with account creation
+(shared vault password) and Gmail verification. They always wait for the user's Submit.
+The general reader was validated only against `replicas/site.html`; expect failures on
+some real sites and adjust per site.
 
 
 ## Starting applications

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Apply on employers' own career sites and live Workday: create accounts with one shared, vault-stored password, finish email verification from Gmail, and fill multi-page forms. Other sites wait for the user's Submit even in Autonomous mode.
+
+- Prepare applications for every eligible role matching the user's title keywords instead of requiring a minimum match score.
+
 - Show which application automation is filling or sending, and each recent application's status, on the Automation page. Hide the practice portal when employer submission is on.
 
 - Approve reviewed applications without re-entering your password. Choosing Review or Autonomous mode still asks for it.

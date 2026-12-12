@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Careers · Example Robotics</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 24px auto; }
+  section[hidden] { display: none; }
+  label { display: block; margin-top: 12px; font-weight: 600; }
+  input, select, textarea { display: block; margin-top: 4px; width: 100%; padding: 6px; }
+  input[type=checkbox] { display: inline; width: auto; }
+  .error { color: #b00020; }
+  button { margin-top: 16px; padding: 8px 14px; }
+</style>
+</head>
+<body>
+<!-- A local copy of a typical employer careers site: job page, Apply, account sign-in or
+     registration, email-code verification, then a two-page application form. Synthetic. -->
+<header><nav><input type="search" placeholder="Search jobs" aria-label="Search jobs"></nav></header>
+
+<section id="job">
+  <h1>Software Engineer Intern</h1>
+  <p>Example Robotics is hiring a software engineering intern for summer 2027.</p>
+  <button type="button" id="apply">Apply now</button>
+</section>
+
+<section id="signin" hidden>
+  <h2>Sign in to apply</h2>
+  <label for="si-email">Email address</label><input id="si-email" type="email">
+  <label for="si-password">Password</label><input id="si-password" type="password">
+  <p class="error" id="si-error" hidden>That email and password don't match.</p>
+  <button type="button" id="si-submit">Sign in</button>
+  <button type="button" id="to-register">Create account</button>
+</section>
+
+<section id="register" hidden>
+  <h2>Create your candidate account</h2>
+  <label for="r-email">Email *</label><input id="r-email" type="email" required>
+  <label for="r-password">Password *</label><input id="r-password" type="password" required>
+  <label for="r-confirm">Confirm password *</label><input id="r-confirm" type="password" required>
+  <label for="r-first">First name *</label><input id="r-first" required>
+  <label for="r-last">Last name *</label><input id="r-last" required>
+  <p><input id="r-terms" type="checkbox" required> <label for="r-terms" style="display:inline">I agree to the terms of use *</label></p>
+  <p class="error" id="r-error" hidden>Please complete every required field.</p>
+  <button type="button" id="r-submit">Create account</button>
+</section>
+
+<section id="verify" hidden>
+  <h2>Check your email</h2>
+  <p>We've sent a code to your email. Enter the code to activate your account.</p>
+  <label for="v-code">Verification code</label><input id="v-code" name="code" inputmode="numeric">
+  <p class="error" id="v-error" hidden>That code isn't right.</p>
+  <button type="button" id="v-submit">Verify</button>
+</section>
+
+<section id="page1" hidden>
+  <h2>Your information</h2>
+  <label for="f-first">First name *</label><input id="f-first" required>
+  <label for="f-last">Last name *</label><input id="f-last" required>
+  <label for="f-email">Email *</label><input id="f-email" type="email" required>
+  <label for="f-phone">Phone *</label><input id="f-phone" type="tel" required>
+  <label for="f-resume">Resume *</label><input id="f-resume" type="file" required>
+  <label for="f-age">Are you at least 18 years old? *</label>
+  <select id="f-age" required><option value="">Select</option><option>Yes</option><option>No</option></select>
+  <p class="error" id="p1-error" hidden>Please complete every required field.</p>
+  <button type="button" id="p1-next">Next</button>
+</section>
+
+<section id="page2" hidden>
+  <h2>A few more questions</h2>
+  <label for="f-linkedin">LinkedIn profile</label><input id="f-linkedin">
+  <label for="f-gender">Gender</label>
+  <select id="f-gender"><option value="">Select</option><option>Female</option><option>Male</option><option>Decline to self-identify</option></select>
+  <p><input id="f-certify" type="checkbox" required> <label for="f-certify" style="display:inline">I certify that the information provided is accurate *</label></p>
+  <p class="error" id="p2-error" hidden>Please confirm the certification.</p>
+  <button type="button" id="p2-submit">Submit application</button>
+</section>
+
+<section id="done" hidden>
+  <h2>Thank you for applying!</h2>
+  <p>Your application to Example Robotics was received.</p>
+</section>
+
+<script>
+  const CODE = "482913";
+  const show = (id) => {
+    for (const s of document.querySelectorAll("section")) s.hidden = s.id !== id;
+  };
+  const filled = (ids) => ids.every((id) => {
+    const el = document.getElementById(id);
+    return el.type === "checkbox" ? el.checked : el.type === "file" ? el.files.length > 0 : !!el.value.trim();
+  });
+  const account = { email: null, password: null, verified: false };
+  window.jaState = account;
+  document.getElementById("apply").onclick = () => show("signin");
+  document.getElementById("to-register").onclick = () => show("register");
+  document.getElementById("si-submit").onclick = () => {
+    const ok = account.verified && document.getElementById("si-email").value === account.email &&
+      document.getElementById("si-password").value === account.password;
+    document.getElementById("si-error").hidden = ok;
+    if (ok) show("page1");
+  };
+  document.getElementById("r-submit").onclick = () => {
+    const pw = document.getElementById("r-password").value;
+    const ok = filled(["r-email", "r-password", "r-confirm", "r-first", "r-last", "r-terms"]) &&
+      pw === document.getElementById("r-confirm").value && pw.length >= 8;
+    document.getElementById("r-error").hidden = ok;
+    if (!ok) return;
+    account.email = document.getElementById("r-email").value;
+    account.password = pw;
+    show("verify");
+  };
+  document.getElementById("v-submit").onclick = () => {
+    const ok = document.getElementById("v-code").value.trim() === CODE;
+    document.getElementById("v-error").hidden = ok;
+    if (ok) { account.verified = true; show("page1"); }
+  };
+  document.getElementById("p1-next").onclick = () => {
+    const ok = filled(["f-first", "f-last", "f-email", "f-phone", "f-resume", "f-age"]) &&
+      document.getElementById("f-age").value === "Yes";
+    document.getElementById("p1-error").hidden = ok;
+    if (ok) show("page2");
+  };
+  document.getElementById("p2-submit").onclick = () => {
+    const ok = filled(["f-certify"]);
+    document.getElementById("p2-error").hidden = ok;
+    if (ok) show("done");
+  };
+</script>
+</body>
+</html>

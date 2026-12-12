@@ -4,8 +4,10 @@ Every browser test runs against the local copies in ``ats/replicas`` (practice m
 request leaves the machine.
 """
 
+import base64
 import dataclasses
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -13,9 +15,11 @@ from sqlalchemy import select
 from app.core.config import OperatingMode
 from app.models.credential import CareerAccount
 from app.models.jobs import Job
-from app.services.applications.ats import engine, planning
+from app.services.applications import verification_mail
+from app.services.applications.ats import engine, planning, targets
 from app.services.applications.ats.planning import Facts, Question
 from app.services.applications.ats.targets import detect
+from app.services.credentials import service as credentials
 from app.worker import run_pending
 from tests.test_automation import ctx_for
 from tests.test_jobs_api import H
@@ -371,9 +375,15 @@ def test_workday_submission_creates_a_vault_login(client, app):
     done = client.get(path).json()
     assert done["status"] == "submitted", done
     with app.state.sessionmaker() as db:
-        account = db.scalars(select(CareerAccount)).one()
-        assert account.domain == "examplecorp.wd5.myworkdayjobs.com"
+        rows = {a.domain: a for a in db.scalars(select(CareerAccount))}
+        assert set(rows) == {"examplecorp.wd5.myworkdayjobs.com", credentials.SHARED_DOMAIN}
+        account = rows["examplecorp.wd5.myworkdayjobs.com"]
         assert account.status == "active"
+        # Every employer account uses the user's one shared password, kept in the vault.
+        site = credentials.reveal_account(db, app.state.vault, account.user_id, account.id)
+        shared = rows[credentials.SHARED_DOMAIN]
+        same = credentials.reveal_account(db, app.state.vault, shared.user_id, shared.id)
+        assert site.password == same.password and len(same.password) == 16
     # The generated password never appears in what the user or logs see.
     assert "Passw" not in str(done)
 
@@ -424,3 +434,128 @@ def test_live_previews_only_read_and_submissions_only_reach_the_system():
     assert _decide_route("lever", away, navigation=True, submit=True) == "abort"
     assert _decide_route("lever", "https://127.0.0.1/admin", submit=True) == "abort"
     assert _decide_route("lever", "http://jobs.lever.co/x", submit=True) == "abort"
+
+
+# ---- employer sites (general reader, accounts, email verification) ---------------------------
+
+SITE = "https://careers.examplerobotics.com/jobs/4821?src=simplify"
+
+
+class _SiteAccounts:
+    """A vault and mailbox double: remembers created logins, returns the emailed code."""
+
+    def __init__(self, code="482913"):
+        self.saved, self.code, self.lookups, self.active = {}, code, [], []
+
+    def login(self, host):
+        if host in self.saved:
+            return engine.Login("ada@example.com", self.saved[host], new=False)
+        self.saved[host] = "Shared-Passw0rd!"
+        return engine.Login("ada@example.com", self.saved[host], new=True)
+
+    def verification(self, site, since):
+        self.lookups.append(site)
+        return engine.Verification(code=self.code)
+
+    def hooks(self):
+        return engine.Accounts(self.login, self.verification, self.active.append)
+
+
+def test_employer_sites_are_detected_but_job_boards_and_odd_hosts_are_not():
+    target = targets.detect_site(SITE)
+    assert target.kind == "site" and target.host == "careers.examplerobotics.com"
+    assert target.company == "examplerobotics.com"
+    assert targets.site_of("jobs.example.co.uk") == "example.co.uk"
+    for url in (
+        "https://jobright.ai/jobs/info/abc",
+        "https://www.linkedin.com/jobs/view/1",
+        "https://10.0.0.5/jobs/1",
+        "https://intranet.local/jobs/1",
+        "https://careers.example.com:8443/jobs/1",
+        "https://user@careers.example.com/jobs/1",
+        URLS["greenhouse"],
+        "https://job-boards.greenhouse.io/examplelabs/jobs/not-a-number",
+    ):
+        assert targets.detect_site(url) is None, url
+
+
+def test_employer_site_account_is_created_verified_and_the_form_submitted():
+    accounts = _SiteAccounts()
+    result = engine.run(
+        targets.detect_site(SITE), decide, RESUME, submit=True, live=False,
+        account=accounts.hooks(), replica=engine.replica_html("site"),
+    )  # fmt: skip
+    assert result.submitted and "thank you" in result.confirmation.casefold()
+    assert accounts.saved == {"careers.examplerobotics.com": "Shared-Passw0rd!"}
+    assert accounts.lookups == ["examplerobotics.com"]  # mail is matched on the employer domain
+    assert accounts.active == ["careers.examplerobotics.com"]
+    sources = {p.source for p in result.planned}
+    assert {"file", "decline", "consent"} <= sources and "missing" not in sources
+
+
+def test_employer_site_previews_fill_every_page_but_never_submit():
+    result = engine.run(
+        targets.detect_site(SITE), decide, RESUME, submit=False, live=False,
+        account=_SiteAccounts().hooks(), replica=engine.replica_html("site"),
+    )  # fmt: skip
+    assert not result.submitted and result.missing == []
+    labels = " ".join(p.question.label for p in result.planned)
+    assert "Phone" in labels and "certify" in labels  # both pages were read
+
+
+def test_a_wrong_or_missing_verification_hands_over_to_the_user():
+    accounts = _SiteAccounts(code="000000")
+    with pytest.raises(engine.NeedsHuman) as caught:
+        engine.run(
+            targets.detect_site(SITE), decide, RESUME, submit=True, live=False,
+            account=accounts.hooks(), replica=engine.replica_html("site"),
+        )  # fmt: skip
+    assert caught.value.reason == "verify_email"
+    assert accounts.active == []  # an unverified account is never marked as working
+
+
+def test_employer_site_runs_stay_on_the_employer_domain():
+    target = targets.detect_site(SITE)
+    scope = engine._Scope(target)
+
+    def outcome(url, method="GET", *, navigation=False, submit=False):
+        route = _Route(_Request(url, method, navigation))
+        engine._router(target, True, "", submit=submit, scope=scope)(route)
+        return route.outcome
+
+    assert outcome("https://apply.examplerobotics.com/form", "POST") == "continue"
+    assert outcome("https://evil.example.net/x", navigation=True) == "abort"
+    assert outcome("https://tracker.example.net/collect", "POST", submit=True) == "abort"
+    assert outcome("https://10.1.2.3/admin", navigation=True) == "abort"
+    scope.following = True  # the employer's own Apply button led to its hiring system
+    assert outcome("https://examplerobotics.icims.com/jobs/1", navigation=True) == "continue"
+    scope.following = False
+    assert outcome("https://examplerobotics.icims.com/jobs/1/apply", "POST") == "continue"
+
+
+def _gmail(sender, html_body, *, when=None):
+    data = base64.urlsafe_b64encode(html_body.encode()).decode()
+    return {
+        "internalDate": str(int((when or datetime.now(UTC)).timestamp() * 1000)),
+        "payload": {
+            "headers": [{"name": "From", "value": sender}],
+            "parts": [{"mimeType": "text/html", "body": {"data": data}}],
+        },
+    }
+
+
+def test_verification_mail_only_trusts_the_employer_domain():
+    since = datetime.now(UTC) - timedelta(minutes=2)
+    site = "examplerobotics.com"
+    link = '<a href="https://careers.examplerobotics.com/verify?token=abc">Verify</a>'
+    found = verification_mail._from_message(_gmail("Careers <no-reply@examplerobotics.com>", link), site, since)
+    assert found.link == "https://careers.examplerobotics.com/verify?token=abc"
+    # A link to another domain is never followed, even from the right sender.
+    phish = '<a href="https://examplerobotics.com.evil.io/verify?token=abc">Verify</a>'
+    assert verification_mail._from_message(_gmail("no-reply@examplerobotics.com", phish), site, since) is None
+    # Hiring systems that send for employers count; other senders don't.
+    code = "<p>Your verification code is 482913.</p>"
+    assert verification_mail._from_message(_gmail("Workday <x@myworkday.com>", code), site, since).code == "482913"
+    assert verification_mail._from_message(_gmail("someone@gmail.com", code), site, since) is None
+    old = _gmail("no-reply@examplerobotics.com", code, when=since - timedelta(hours=1))
+    assert verification_mail._from_message(old, site, since) is None

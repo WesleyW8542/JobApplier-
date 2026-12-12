@@ -172,7 +172,7 @@ def test_live_review_checks_the_actual_preview_again_before_submit(client, app, 
     path = f"/api/applications/{application_id}"
     original_router = engine._router
 
-    def local_form(target, live, replica, *, submit=False):
+    def local_form(target, live, replica, *, submit=False, scope=None):
         assert live
         # Serve the local replica even while exercising the live submission decisions.
         return original_router(target, False, replica)

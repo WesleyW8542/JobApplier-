@@ -28,6 +28,7 @@ from app.models.jobs import Job
 from app.models.matching import JobMatch
 from app.services.ai.router import AIRouter, AIUnavailableError, NoProviderConfiguredError
 from app.services.applications import service as applications
+from app.services.applications.ats.targets import AUTONOMOUS_KINDS
 from app.services.automation import queue
 from app.services.automation import service as automation_service
 from app.services.credentials.vault import CredentialVault
@@ -95,7 +96,6 @@ def _recommended(db: Session, user_id: uuid.UUID, *, eligible_only: bool):
         .join(Job, Job.id == JobMatch.job_id)
         .where(
             JobMatch.user_id == user_id,
-            JobMatch.score >= threshold,
             JobMatch.eligibility_status.in_(statuses),
             JobMatch.state != "dismissed",
             Job.status == "open",
@@ -103,6 +103,11 @@ def _recommended(db: Session, user_id: uuid.UUID, *, eligible_only: bool):
         )
         .order_by(JobMatch.score.desc(), JobMatch.id)
     )
+    # Applications go to every eligible role in the user's field: when their preferences name
+    # title keywords, fitting them is the test and the match score only orders the queue.
+    # Without keywords the score threshold stands in for "in my field".
+    if not (eligible_only and prefs is not None and prefs.keywords):
+        query = query.where(JobMatch.score >= threshold)
     if eligible_only:
         now = queue.now()
         query = query.where(
@@ -245,7 +250,9 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
     detail = applications.prepare(db, task.user_id, job.id)
     # A stable request id per task: a retried task doesn't add a second preview event.
     request_id = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}")
-    detail = applications.dry_run(db, task.user_id, detail.id, request_id, ctx.storage, live=live)
+    detail = applications.dry_run(
+        db, task.user_id, detail.id, request_id, ctx.storage, live=live, vault=ctx.vault
+    )
     prefs = _check_active(db, task.user_id)  # a pause pressed during the preview stops here
     mode = automation_service.effective_mode(
         prefs, ctx.settings.max_operating_mode.value, live=ctx.settings.employer_submission
@@ -254,13 +261,17 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
         ctx, db, task.user_id, detail.id, mode
     ):
         again = uuid.uuid5(uuid.NAMESPACE_URL, f"jobapplier:task:{task.id}:answers")
-        detail = applications.dry_run(db, task.user_id, detail.id, again, ctx.storage, live=live)
+        detail = applications.dry_run(
+            db, task.user_id, detail.id, again, ctx.storage, live=live, vault=ctx.vault
+        )
     submitted = False
     if detail.status == "preview_ready":
         # Serialize submission reservations so concurrent workers share the same daily cap.
         prefs = automation_service.get_settings(db, task.user_id, lock=True)
     if (
         detail.status == "preview_ready"
+        # Autonomous sends only forms JobApplier knows exactly; other sites wait for Submit.
+        and detail.ats_kind in AUTONOMOUS_KINDS
         and automation_service.effective_mode(
             prefs, ctx.settings.max_operating_mode.value, live=ctx.settings.employer_submission
         )

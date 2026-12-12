@@ -59,6 +59,7 @@ def dry_run_application(
             body.request_id,
             request.app.state.storage,
             live=settings.employer_submission,
+            vault=request.app.state.vault,
         )
     except service.ApplicationNotFound as exc:
         raise HTTPException(404, "Application not found.") from exc

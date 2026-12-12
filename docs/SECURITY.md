@@ -57,6 +57,7 @@ third-party passwords. Detail docs: `CREDENTIAL_VAULT.md`, `EMAIL_INTEGRATION.md
 | Account deletion (password + typed email; cascades every table; files and Gmail grants removed) | ✅ M17 |
 | Route sweep: every non-public API route rejects unauthenticated requests (test) | ✅ M17 |
 | Live employer forms: off by default (`EMPLOYER_SUBMISSION`); detected system and host must match before filling; previews block write requests; submissions write only to the employer system, upload storage and CAPTCHA providers; reviewed form signature rechecked before Submit; separate Autonomous live opt-in; security checks, CAPTCHAs, verification and sign-in hand off to the user; job-page questions aimed at AI are skipped | ✅ post-M17 |
+| Employer-site accounts: one vault-stored shared password per user (OS random, never AI-generated), shown only on Accounts behind re-auth, never emailed; verification mail limited to the employer domain or known hiring systems, links only to that domain, codes never logged or sent to AI; runs confined to the employer's domains | ✅ post-M17 |
 | Password reset, email verification for JobApplier accounts, retention settings | ❌ Not implemented |
 
 ## Known gaps (Milestone 17 review)

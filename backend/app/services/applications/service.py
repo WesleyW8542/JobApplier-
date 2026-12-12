@@ -149,9 +149,15 @@ def _replayed(db: Session, user_id: uuid.UUID, application_id: uuid.UUID, reques
 
 
 _MANUAL = (
-    "JobApplier can fill Greenhouse, Lever, Ashby and Workday forms. This job uses another "
-    "site: open it and apply there."
+    "This link goes to a job board, not the employer's own site. Open it and apply on the "
+    "employer's page."
 )
+
+
+def _target(url: str | None, live: bool) -> targets.Target | None:
+    """The system to fill. Any employer's own site counts only for live runs: there's no
+    practice copy of an arbitrary site."""
+    return targets.detect(url) or (targets.detect_site(url) if live else None)
 
 
 def dry_run(
@@ -162,6 +168,7 @@ def dry_run(
     storage: FileStorage,
     *,
     live: bool = False,
+    vault: CredentialVault | None = None,
 ) -> ApplicationDetail:
     """Open the employer's form, fill what confirmed data allows and stop before submitting.
     Questions only the user can answer go to their inbox. ``live`` is the server's
@@ -172,14 +179,14 @@ def dry_run(
         return get_detail(db, user_id, application_id)
     if not _replayed(db, user_id, application_id, request_id):
         job = db.get(Job, application.job_id)
-        target = targets.detect(job.application_url)
+        target = _target(job.application_url, live)
         if _pending_questions(db, user_id, application_id):
             application.status = "awaiting_answers"
         elif target is None:
             application.status = "manual_only"
             application.status_detail = _MANUAL
         else:
-            runner.preview(db, user_id, application, job, target, storage, live=live)
+            runner.preview(db, user_id, application, job, target, storage, live=live, vault=vault)
         db.add(
             ApplicationEvent(
                 user_id=user_id,
@@ -276,7 +283,7 @@ def perform_submit(
         cancel_submit(db, user_id, application_id, "Submission target changed. Run a new preview.")
         return get_detail(db, user_id, application_id)
     job = db.get(Job, application.job_id)
-    target = targets.detect(job.application_url)
+    target = _target(job.application_url, live)
     if target is None:
         application.status = "manual_only"
         application.status_detail = _MANUAL
