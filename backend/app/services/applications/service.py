@@ -2,11 +2,12 @@
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.application import Application, ApplicationEvent
+from app.models.automation import TaskRun
 from app.models.base import utcnow
 from app.models.clarification import Clarification
 from app.models.jobs import Job
@@ -20,6 +21,10 @@ from app.services.documents.storage import FileStorage
 
 class ApplicationNotFound(Exception):
     pass
+
+
+class AlreadySent(Exception):
+    """The application is being sent or was sent: it can't be dismissed."""
 
 
 class NotReadyToSubmit(Exception):
@@ -310,6 +315,35 @@ def cancel_submit(db: Session, user_id: uuid.UUID, application_id: uuid.UUID, re
         db.add(
             ApplicationEvent(user_id=user_id, application_id=application_id, status="preview_ready")
         )
+    db.commit()
+
+
+def dismiss(db: Session, user_id: uuid.UUID, application_id: uuid.UUID) -> None:
+    """Not for me: delete an unsent application and dismiss its job, so automation
+    neither finishes this one nor prepares it again."""
+    from app.services.matching import service as matching  # matching doesn't import us
+    from app.services.matching.schemas import MatchState
+
+    application = lock_application(db, user_id, application_id)
+    if application.status in {"submitting", "submitted"}:
+        raise AlreadySent
+    job = db.get(Job, application.job_id)
+    if job is not None:
+        match = matching.ensure_match(db, user_id, job)
+        match.state = MatchState.dismissed.value
+    db.execute(
+        update(TaskRun)
+        .where(
+            TaskRun.user_id == user_id,
+            TaskRun.state == "queued",
+            or_(
+                TaskRun.payload["application_id"].astext == str(application_id),
+                TaskRun.payload["job_id"].astext == str(application.job_id),
+            ),
+        )
+        .values(state="cancelled", finished_at=utcnow(), last_error="Dismissed by the user.")
+    )
+    db.delete(application)
     db.commit()
 
 

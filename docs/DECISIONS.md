@@ -506,3 +506,8 @@ role mainly involves building software and would help a software-engineering ré
   programming signals in the posting, and no clearly non-software title.
 - Verdicts are stored on the match (`relevance`, `relevance_reason`), and each role is
   judged once. Relevant roles count as "in the user's field" for drafting.
+- Hardware-leaning titles (electrical, hardware, mechanical, circuit, PCB, FPGA, RF and
+  similar) are judged too, even when they match a keyword: "Electrical Design and Embedded
+  Software Intern" names software but is mostly board work. The rules check passes such a
+  role only with five or more programming signals including a real language (Python, C++,
+  Java and so on), not tools like MATLAB alone.

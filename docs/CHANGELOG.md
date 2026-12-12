@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Check hardware-leaning internship titles for software relevance even when they match a title keyword, with a stricter rules fallback, so electrical or hardware roles aren't applied to.
+
+- Add a "Not for me" button to unsent applications: it removes the application, cancels its queued work and dismisses the job so automation won't prepare it again.
+
 - Wait for single-page sign-ins (such as Oracle's email-only page) to show the form or a code prompt instead of reloading too early. Remove the manual "Add an application question" box from application details.
 
 - Simplify the Automation page around one Auto-apply switch, a two-choice sending mode and the application list. Limits, instructions and the activity log move under More settings.

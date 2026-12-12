@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useReauth } from "@/components/reauth-dialog";
 import { api } from "@/lib/api";
@@ -13,6 +13,18 @@ const PAGE_SIZE = 25;
 const linkStyle = "font-medium text-indigo-700 hover:underline";
 const buttonStyle = "rounded-lg border border-indigo-200 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50";
 const panelStyle = "space-y-4 rounded-xl border border-slate-200 bg-white p-5";
+const dismissStyle = "rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50";
+
+/** Not for me: delete an unsent application; automation won't prepare that job again. */
+async function dismissApplication(id: string, title: string): Promise<boolean> {
+  if (!window.confirm(`Remove "${title}"? JobApplier won't apply to this role again.`)) return false;
+  await api<void>(`/applications/${id}`, { method: "DELETE" });
+  return true;
+}
+
+function canDismiss(status: string) {
+  return status !== "submitted" && status !== "submitting";
+}
 
 function ApplicationHistory({ id }: { id: string }) {
   const [detail, setDetail] = useState<ApplicationDetail | null>(null);
@@ -21,6 +33,16 @@ function ApplicationHistory({ id }: { id: string }) {
   const [mode, setMode] = useState("dry_run");
   const [live, setLive] = useState(false);
   const { withReauth, dialog } = useReauth();
+  const router = useRouter();
+
+  async function dismiss() {
+    if (!detail) return;
+    try {
+      if (await dismissApplication(id, detail.title)) router.push("/applications");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t remove it.");
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,6 +133,11 @@ function ApplicationHistory({ id }: { id: string }) {
               Boolean(detail.live_preview_ready) === live && detail.missing_fields.length === 0 && (
               <button type="button" className={buttonStyle} disabled={running} onClick={submit}>
                 {live ? "Submit to employer" : "Submit to practice portal"}
+              </button>
+            )}
+            {canDismiss(detail.status) && !running && (
+              <button type="button" className={dismissStyle} onClick={dismiss}>
+                Not for me
               </button>
             )}
           </div>
@@ -210,6 +237,16 @@ function ApplicationsList() {
     return () => controller.abort();
   }, [offset]);
 
+  async function dismiss(item: Application) {
+    try {
+      if (await dismissApplication(item.id, item.title)) {
+        setItems((current) => current?.filter((other) => other.id !== item.id) ?? null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn’t remove it.");
+    }
+  }
+
   function changePage(nextOffset: number) {
     setItems(null);
     setError("");
@@ -231,10 +268,10 @@ function ApplicationsList() {
     <div className={panelStyle}>
       <ul className="divide-y divide-slate-100">
         {items.slice(0, PAGE_SIZE).map((item) => (
-          <li key={item.id}>
+          <li key={item.id} className="flex items-center gap-2">
             <Link
               href={`/applications?id=${item.id}`}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-3 hover:bg-slate-50"
+              className="flex flex-1 flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-3 hover:bg-slate-50"
             >
               <span>
                 <span className="block font-medium text-indigo-700">{item.title}</span>
@@ -242,6 +279,16 @@ function ApplicationsList() {
               </span>
               <span className="text-sm text-slate-700">{APPLICATION_STATUS[item.status]}</span>
             </Link>
+            {canDismiss(item.status) && (
+              <button
+                type="button"
+                className={dismissStyle}
+                aria-label={`Not for me: ${item.title} at ${item.company}`}
+                onClick={() => dismiss(item)}
+              >
+                Not for me
+              </button>
+            )}
           </li>
         ))}
       </ul>

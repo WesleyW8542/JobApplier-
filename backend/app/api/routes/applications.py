@@ -42,6 +42,18 @@ def read_application(application_id: uuid.UUID, ctx: AuthDep, db: DbDep) -> Appl
         raise HTTPException(404, "Application not found.") from exc
 
 
+@router.delete("/{application_id}", status_code=204)
+def dismiss_application(application_id: uuid.UUID, ctx: AuthDep, db: DbDep) -> Response:
+    """Not for me: remove an unsent application and stop automation applying to the job."""
+    try:
+        service.dismiss(db, ctx.user.id, application_id)
+    except service.ApplicationNotFound as exc:
+        raise HTTPException(404, "Application not found.") from exc
+    except service.AlreadySent as exc:
+        raise HTTPException(409, "This application was already sent.") from exc
+    return Response(status_code=204)
+
+
 @router.post("/{application_id}/dry-run")
 def dry_run_application(
     application_id: uuid.UUID,

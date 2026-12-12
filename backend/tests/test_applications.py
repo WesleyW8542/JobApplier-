@@ -74,3 +74,37 @@ def test_failures_and_handovers_keep_an_event_and_can_be_retried(client, app, mo
 
     result = client.post(f"{path}/dry-run", headers=H, json={"request_id": str(uuid.uuid4())})
     assert result.json()["status"] == "needs_review"  # the real copy runs again
+
+
+def test_not_for_me_removes_the_draft_and_dismisses_the_job(client, app):
+    from sqlalchemy import select
+
+    from app.models.application import Application
+    from app.models.automation import TaskRun
+    from app.models.matching import JobMatch
+    from app.services.automation import queue
+
+    draft, job_id = _draft(client, app)
+    path = f"/api/applications/{draft['id']}"
+    with app.state.sessionmaker() as db:
+        user_id = db.get(Application, uuid.UUID(draft["id"])).user_id
+        queue.enqueue(
+            db,
+            user_id,
+            "submit_application",
+            f"submit:{draft['id']}",
+            payload={"application_id": draft["id"]},
+        )
+        db.commit()
+
+    assert client.delete(path, headers=H).status_code == 204
+    assert client.get(path).status_code == 404
+    assert client.get("/api/applications").json() == []
+    with app.state.sessionmaker() as db:
+        match = db.scalar(select(JobMatch).where(JobMatch.job_id == uuid.UUID(job_id)))
+        assert match.state == "dismissed"
+        task = db.scalar(select(TaskRun).where(TaskRun.kind == "submit_application"))
+        assert task.state == "cancelled"
+    # A dismissed job leaves the default job list, and the draft is gone for good.
+    assert all(item["id"] != job_id for item in client.get("/api/jobs").json()["items"])
+    assert client.delete(path, headers=H).status_code == 404

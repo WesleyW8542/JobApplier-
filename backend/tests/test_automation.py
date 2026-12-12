@@ -492,3 +492,37 @@ def test_without_ai_the_rules_judge_relevance(app, client):
         m = db.scalar(select(JobMatch).where(JobMatch.job_id == data_job))
         assert m.relevance in {"relevant", "not_relevant"}
         assert m.relevance_reason.startswith("Checked by rules")
+
+
+def test_hardware_titles_need_a_relevance_check_even_when_they_match_keywords(app, client):
+    from app.models.jobs import Job
+    from app.services.matching import relevance
+
+    uid, data_job = _outside_keywords(app, client)
+    with app.state.sessionmaker() as db:
+        job = db.scalar(select(Job).where(Job.title == "Software Engineer Intern"))
+        job.title = "Electrical Design and Embedded Software Engineer Intern"
+        job.description = "Design circuit boards and PCB layouts; some MATLAB scripting."
+        hardware_job = job.id
+        db.commit()
+    result = _run_match(app, uid)
+    assert result["drafts_queued"] == 0  # the keyword alone no longer qualifies it
+    with app.state.sessionmaker() as db:
+        task = db.scalars(select(TaskRun).where(TaskRun.kind == "relevance")).one()
+        out = tasks.judge_relevance(ctx_for(app), db, task)
+        assert out["by"] == "rules" and out["checked"] == 2
+        m = db.scalar(select(JobMatch).where(JobMatch.job_id == hardware_job))
+        assert m.relevance == "not_relevant" and "hardware" in m.relevance_reason
+        drafted = {
+            t.payload["job_id"]
+            for t in db.scalars(select(TaskRun).where(TaskRun.kind == "prepare_draft"))
+        }
+        assert str(hardware_job) not in drafted
+
+    # Rules let a hardware-titled role through only when it is mostly real programming.
+    coding = Job(
+        title="Hardware Test Automation Intern",
+        description="Write Python and C++ test software, REST APIs, Docker, Linux and Git.",
+    )
+    assert relevance.by_rules(coding).relevant
+    assert not relevance.hardware_title("Embedded Software Intern")

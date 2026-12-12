@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import exists, or_, select
+from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -120,12 +120,15 @@ def _recommended(db: Session, user_id: uuid.UUID, *, eligible_only: bool):
             titles = discovery.keyword_clause(prefs)
             if titles is not None:
                 # In the user's field: a keyword title, or a role judged relevant to it.
-                query = query.where(or_(titles, JobMatch.relevance == "relevant"))
+                # Hardware-leaning titles always need that judgement.
+                hardware = Job.title.op("~*", is_comparison=True)(relevance.HARDWARE_TITLE)
+                query = query.where(or_(and_(titles, ~hardware), JobMatch.relevance == "relevant"))
     return query
 
 
 def _unjudged(db: Session, user_id: uuid.UUID):
-    """Fresh, eligible internships outside the keywords that haven't been judged yet."""
+    """Fresh, eligible internships that haven't been judged yet: outside the keywords, or
+    with a hardware-leaning title."""
     prefs = discovery.get_preferences(db, user_id)
     titles = discovery.keyword_clause(prefs) if prefs is not None else None
     if titles is None:
@@ -143,7 +146,7 @@ def _unjudged(db: Session, user_id: uuid.UUID):
             discovery.visible_to(user_id),
             Job.posted_date_confidence == "verified",
             Job.posted_at.between(now - timedelta(hours=24), now),
-            ~titles,
+            or_(~titles, Job.title.op("~*", is_comparison=True)(relevance.HARDWARE_TITLE)),
             or_(
                 Job.title.op("~*")(relevance.INTERNSHIP),
                 Job.employment_type == "internship",
@@ -168,7 +171,10 @@ def _queue_drafts(db: Session, user_id: uuid.UUID, prefs: AutomationSettings) ->
     ).all()
     return sum(
         queue.enqueue(
-            db, user_id, "prepare_draft", f"draft:{user_id}:{m.job_id}",
+            db,
+            user_id,
+            "prepare_draft",
+            f"draft:{user_id}:{m.job_id}",
             payload={"job_id": str(m.job_id)},
         )
         for m in rows
