@@ -192,6 +192,11 @@ function ApplicationHistory({ id }: { id: string }) {
               {detail.missing_fields.length > 0 && (
                 <p className="text-sm text-amber-800">Missing fields — {detail.missing_fields.join(", ")}.</p>
               )}
+              {detail.missing_fields.some((f) => /transcript/i.test(f)) && (
+                <p className="text-sm text-amber-800">
+                  This form asks for a transcript. <Link href="/documents" className="font-medium underline">Upload it in Documents</Link>, then run the preview again.
+                </p>
+              )}
               {detail.resume_attached && <p className="text-sm text-slate-700">Default résumé attached in preview.</p>}
               <Image
                 unoptimized

@@ -226,7 +226,7 @@ def test_missing_answers_stop_the_run_before_submitting():
 
 def test_security_checks_and_captchas_hand_over_to_the_user():
     checked = engine.replica_html("lever").replace(
-        "<main>", '<main><div data-ja-security-check>Security Check</div>'
+        "<main>", "<main><div data-ja-security-check>Security Check</div>"
     )
     with pytest.raises(engine.NeedsHuman) as caught:
         engine.run(detect(URLS["lever"]), decide, RESUME, submit=True, live=False, replica=checked)
@@ -235,7 +235,7 @@ def test_security_checks_and_captchas_hand_over_to_the_user():
     challenged = engine.replica_html("lever").replace(
         'document.querySelector("main").innerHTML =',
         "document.body.insertAdjacentHTML('beforeend', '<div data-ja-captcha>Verify</div>'); "
-        "return; document.querySelector(\"main\").innerHTML =",
+        'return; document.querySelector("main").innerHTML =',
     )
     with pytest.raises(engine.NeedsHuman) as caught:
         engine.run(
@@ -386,7 +386,6 @@ def test_workday_submission_creates_a_vault_login(client, app):
         assert site.password == same.password and len(same.password) == 16
     # The generated password never appears in what the user or logs see.
     assert "Passw" not in str(done)
-
 
 
 class _Frame:
@@ -548,14 +547,22 @@ def test_verification_mail_only_trusts_the_employer_domain():
     since = datetime.now(UTC) - timedelta(minutes=2)
     site = frozenset({"examplerobotics.com"})
     link = '<a href="https://careers.examplerobotics.com/verify?token=abc">Verify</a>'
-    found = verification_mail._from_message(_gmail("Careers <no-reply@examplerobotics.com>", link), site, since)
+    found = verification_mail._from_message(
+        _gmail("Careers <no-reply@examplerobotics.com>", link), site, since
+    )
     assert found.link == "https://careers.examplerobotics.com/verify?token=abc"
     # A link to another domain is never followed, even from the right sender.
     phish = '<a href="https://examplerobotics.com.evil.io/verify?token=abc">Verify</a>'
-    assert verification_mail._from_message(_gmail("no-reply@examplerobotics.com", phish), site, since) is None
+    assert (
+        verification_mail._from_message(_gmail("no-reply@examplerobotics.com", phish), site, since)
+        is None
+    )
     # Hiring systems that send for employers count; other senders don't.
     code = "<p>Your verification code is 482913.</p>"
-    assert verification_mail._from_message(_gmail("Workday <x@myworkday.com>", code), site, since).code == "482913"
+    assert (
+        verification_mail._from_message(_gmail("Workday <x@myworkday.com>", code), site, since).code
+        == "482913"
+    )
     assert verification_mail._from_message(_gmail("someone@gmail.com", code), site, since) is None
     old = _gmail("no-reply@examplerobotics.com", code, when=since - timedelta(hours=1))
     assert verification_mail._from_message(old, site, since) is None
@@ -571,3 +578,42 @@ def test_email_first_sites_get_the_code_and_never_fill_the_honeypot():
     assert result.submitted and "thank you" in result.confirmation.casefold()
     assert accounts.lookups == [["exampledevices.com"]]
     assert accounts.active == ["careers.exampledevices.com"]
+
+
+TRANSCRIPT = {"name": "ada-transcript.pdf", "mimeType": "application/pdf", "buffer": b"%PDF ada-t"}
+_TRANSCRIPT_FIELD = """<div class="file-upload">
+      <div id="upload-label-transcript" class="label">Unofficial Transcript<span>*</span></div>
+      <label class="visually-hidden" for="transcript">Attach</label>
+      <input id="transcript" class="visually-hidden" type="file"
+        aria-labelledby="upload-label-transcript" aria-required="true"></div>
+    <div class="file-upload">
+      <div id="upload-label-cover_letter\""""
+
+
+def test_a_form_asking_for_a_transcript_gets_the_default_transcript():
+    asks = engine.replica_html("greenhouse").replace(
+        '<div class="file-upload">\n      <div id="upload-label-cover_letter"', _TRANSCRIPT_FIELD, 1
+    )
+    assert "Unofficial Transcript" in asks
+    facts = Facts(**{**FACTS.__dict__, "transcript_name": "ada-transcript.pdf"})
+    result = engine.run(
+        detect(URLS["greenhouse"]),
+        lambda qs: planning.plan(qs, facts),
+        RESUME,
+        submit=False,
+        live=False,
+        replica=asks,
+        transcript=TRANSCRIPT,
+    )
+    files = {p.question.label: (p.value, p.shown) for p in result.planned if p.source == "file"}
+    assert files["Unofficial Transcript*"] == ("transcript", "ada-transcript.pdf")
+    assert files["Resume/CV*"] == ("resume", "ada-resume.pdf")
+    assert not result.missing
+
+    # No transcript uploaded: the required field stops the run as an upload to add.
+    without = engine.run(
+        detect(URLS["greenhouse"]), decide, RESUME, submit=False, live=False, replica=asks
+    )
+    assert [(p.question.label, p.fix) for p in without.missing] == [
+        ("Unofficial Transcript*", "upload")
+    ]

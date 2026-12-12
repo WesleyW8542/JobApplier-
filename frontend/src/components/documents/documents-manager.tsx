@@ -24,6 +24,12 @@ export function DocumentsManager() {
   const fileInput = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<string | null>(null);
+  const slotKind = useRef<DocumentKind | null>(null);
+
+  function uploadTo(slot: DocumentKind) {
+    slotKind.current = slot;
+    fileInput.current?.click();
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -150,8 +156,10 @@ export function DocumentsManager() {
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
+            const chosen = slotKind.current ?? kind;
+            slotKind.current = null;
             e.target.value = "";
-            if (f) send(f, "/documents", "POST", { kind });
+            if (f) send(f, "/documents", "POST", { kind: chosen });
           }}
         />
         <input
@@ -165,6 +173,40 @@ export function DocumentsManager() {
             if (f && replaceTarget.current) send(f, `/documents/${replaceTarget.current}/file`, "PUT");
           }}
         />
+      </section>
+
+      <section aria-labelledby="slots-title" className="rounded-xl border border-slate-200 bg-white p-5">
+        <h2 id="slots-title" className="font-medium text-slate-900">Attached to applications</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Forms that ask for a résumé or transcript get your default file. A transcript is only sent when the form asks for one.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {(["resume", "transcript"] as const).map((slot) => {
+            const current = docs?.find((d) => d.kind === slot && d.is_default);
+            return (
+              <div key={slot} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900">{KIND_LABELS[slot]}</p>
+                  <p className="truncate text-sm text-slate-500">
+                    {docs === null ? "Loading…" : current ? (current.label ?? current.filename) : "Not uploaded"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!current) return uploadTo(slot);
+                    replaceTarget.current = current.id; // keeps it the default
+                    replaceInput.current?.click();
+                  }}
+                  className="shrink-0 rounded-md border border-indigo-200 px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
+                >
+                  {current ? "Replace" : "Upload"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {message && (

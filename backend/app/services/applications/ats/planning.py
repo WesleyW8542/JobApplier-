@@ -76,6 +76,7 @@ class Facts:
     current_title: str | None = None
     country: str | None = None
     resume_name: str | None = None
+    transcript_name: str | None = None  # the default transcript, attached only when asked
     # Exact-question answers: approved for this application, then the reusable library.
     answers: dict[str, str] = field(default_factory=dict)
     salary: Callable[[], str | None] = lambda: None
@@ -276,6 +277,11 @@ def plan_one(q: Question, f: Facts) -> Planned:
     text_options = " ".join(q.options)
 
     if q.kind == "file":
+        # "Unofficial transcript", "Academic transcript (PDF)": the user's own uploaded file.
+        if re.search(r"transcript|academic record|grade report", label + " " + q.name.casefold()):
+            if f.transcript_name:
+                return Planned(q, "transcript", "file", f.transcript_name)
+            return _missing_or_skip(q, "upload")
         if re.search(r"resume|cv\b|curriculum", label + " " + q.name.casefold()):
             if f.resume_name:
                 return Planned(q, "resume", "file", f.resume_name)

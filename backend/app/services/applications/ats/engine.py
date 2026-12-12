@@ -803,6 +803,7 @@ def run(
     replica: str | None = None,
     timeout_ms: int | None = None,
     confirm_plan: Callable[[list[Planned]], bool] | None = None,
+    transcript: FilePayload | None = None,
 ) -> FormRun:
     """Open the form, fill what the plan allows and, when ``submit`` is set and nothing
     required is missing, submit it and wait for the confirmation."""
@@ -830,7 +831,16 @@ def run(
                 page = context.new_page()
                 page.set_default_timeout(timeout_ms or (20_000 if live else 4_000))
                 return _drive(
-                    page, adapter, target, decide, resume, submit, account, live, confirm_plan
+                    page,
+                    adapter,
+                    target,
+                    decide,
+                    resume,
+                    submit,
+                    account,
+                    live,
+                    confirm_plan,
+                    transcript,
                 )
             finally:
                 browser.close()
@@ -845,7 +855,9 @@ def run(
         ) from exc
 
 
-def _drive(page, adapter, target, decide, resume, submit, account, live, confirm_plan) -> FormRun:
+def _drive(
+    page, adapter, target, decide, resume, submit, account, live, confirm_plan, transcript=None
+) -> FormRun:
     try:
         page = adapter.open(page, target, submit=submit, account=account) or page
     except _StopForPreview:
@@ -862,7 +874,7 @@ def _drive(page, adapter, target, decide, resume, submit, account, live, confirm
         if live and not questions:
             raise EngineError("The employer application form could not be found. Open it manually.")
         page_plan = decide(questions)
-        for entry in form.fill(page, page_plan, resume):
+        for entry in form.fill(page, page_plan, resume, transcript):
             entry.source, entry.value, entry.fix = "missing", None, "fill"
         planned.extend(page_plan)
         if any(p.missing for p in page_plan):

@@ -196,8 +196,14 @@ def _choose_open_option(page: Page, wanted: str) -> bool:
     return True
 
 
-def fill(page: Page, planned: list[Planned], resume: FilePayload | None) -> list[Planned]:
-    """Fill every planned value. Returns the entries that could not be filled."""
+def fill(
+    page: Page,
+    planned: list[Planned],
+    resume: FilePayload | None,
+    transcript: FilePayload | None = None,
+) -> list[Planned]:
+    """Fill every planned value. Returns the entries that could not be filled. A file
+    question's value names which upload goes in: "resume" or "transcript"."""
     failed = []
     for entry in planned:
         q, value = entry.question, entry.value
@@ -206,9 +212,10 @@ def fill(page: Page, planned: list[Planned], resume: FilePayload | None) -> list
         control = _control(page, q.ref)
         try:
             if q.kind == "file":
-                if resume is None:
+                upload = transcript if value == "transcript" else resume
+                if upload is None:
                     raise ValueError
-                control.set_input_files(resume)
+                control.set_input_files(upload)
             elif q.kind in {"radio", "checkboxes", "buttons"}:
                 for item in value if isinstance(value, list) else [value]:
                     target = _control(page, f"{q.ref}.{q.options.index(item)}")

@@ -511,3 +511,11 @@ role mainly involves building software and would help a software-engineering ré
   Software Intern" names software but is mostly board work. The rules check passes such a
   role only with five or more programming signals including a real language (Python, C++,
   Java and so on), not tools like MATLAB alone.
+
+### Transcripts on application forms
+
+An upload field labelled transcript, academic record or grade report gets the user's default
+transcript; résumé and CV fields get the default résumé. Other uploads (cover letters,
+portfolios) are never generated or guessed. The transcript goes only to a form that asks
+for one, is never sent to an AI provider, and its digest joins the reviewed-preview
+signature only when it was attached, so adding one doesn't void earlier previews.

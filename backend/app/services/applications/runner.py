@@ -41,10 +41,13 @@ from app.services.profile.service import get_profile
 _MAX_LIBRARY = 500
 
 
-def _resume(db: Session, user_id: uuid.UUID, storage: FileStorage) -> FilePayload | None:
+def _upload(
+    db: Session, user_id: uuid.UUID, storage: FileStorage, kind: str = "resume"
+) -> FilePayload | None:
+    """The user's default upload of a kind (resume or transcript), ready to attach."""
     document = db.scalar(
         select(Document)
-        .where(Document.user_id == user_id, Document.kind == "resume", Document.is_default)
+        .where(Document.user_id == user_id, Document.kind == kind, Document.is_default)
         .order_by(Document.updated_at.desc(), Document.id)
         .limit(1)
     )
@@ -69,7 +72,12 @@ def _in_us(location: str | None) -> bool:
 
 
 def facts_for(
-    db: Session, user_id: uuid.UUID, application: Application, job: Job, resume_name: str | None
+    db: Session,
+    user_id: uuid.UUID,
+    application: Application,
+    job: Job,
+    resume_name: str | None,
+    transcript_name: str | None = None,
 ) -> Facts:
     profile = get_profile(db, user_id)
     this_month = date.today().strftime("%Y-%m")
@@ -127,6 +135,7 @@ def facts_for(
         current_title=current_job.title if current_job else None,
         country="United States" if _in_us(profile.location) else None,
         resume_name=resume_name,
+        transcript_name=transcript_name,
         answers=answers,
         salary=salary_answer,
     )
@@ -257,15 +266,23 @@ def _needs_human(application: Application, exc: engine.NeedsHuman) -> None:
         application.screenshot = exc.screenshot
 
 
-def _preview_signature(target: Target, plan: list[Planned], resume: FilePayload | None) -> str:
-    resume_digest = (
-        hashlib.sha256(resume["buffer"]).hexdigest()
-        if resume is not None and any(entry.source == "file" for entry in plan)
-        else None
-    )
+def _preview_signature(
+    target: Target,
+    plan: list[Planned],
+    resume: FilePayload | None,
+    transcript: FilePayload | None = None,
+) -> str:
+    """What the user reviewed: a changed form, answer or attached file needs a new preview."""
+
+    def digest(upload: FilePayload | None, kind: str) -> str | None:
+        used = any(e.source == "file" and e.value == kind for e in plan)
+        return hashlib.sha256(upload["buffer"]).hexdigest() if upload and used else None
+
     data = [
         target.apply_url,
-        resume_digest,
+        digest(resume, "resume"),
+        # Only when attached: adding a transcript doesn't void previews that never used it.
+        *([used] if (used := digest(transcript, "transcript")) else []),
         [[p.question.key, p.question.kind, p.question.required, p.source, p.value] for p in plan],
     ]
     return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
@@ -282,8 +299,16 @@ def preview(
     live: bool,
     vault: CredentialVault | None = None,
 ) -> None:
-    resume = _resume(db, user_id, storage)
-    facts = facts_for(db, user_id, application, job, resume["name"] if resume else None)
+    resume = _upload(db, user_id, storage, "resume")
+    transcript = _upload(db, user_id, storage, "transcript")
+    facts = facts_for(
+        db,
+        user_id,
+        application,
+        job,
+        resume["name"] if resume else None,
+        transcript["name"] if transcript else None,
+    )
     application.ats_kind = target.kind
     application.live_preview_signature = None
     # Live Workday and employer-site previews sign in (or create the account) to see the form.
@@ -300,6 +325,7 @@ def preview(
             submit=False,
             live=live,
             account=account,
+            transcript=transcript,
         )
     except engine.NeedsHuman as exc:
         _needs_human(application, exc)
@@ -313,7 +339,9 @@ def preview(
         return
     _record(db, user_id, application, job, result)
     if live and application.status == "preview_ready":
-        application.live_preview_signature = _preview_signature(target, result.planned, resume)
+        application.live_preview_signature = _preview_signature(
+            target, result.planned, resume, transcript
+        )
 
 
 def submit(
@@ -328,8 +356,16 @@ def submit(
     live: bool,
     by: str,
 ) -> None:
-    resume = _resume(db, user_id, storage)
-    facts = facts_for(db, user_id, application, job, resume["name"] if resume else None)
+    resume = _upload(db, user_id, storage, "resume")
+    transcript = _upload(db, user_id, storage, "transcript")
+    facts = facts_for(
+        db,
+        user_id,
+        application,
+        job,
+        resume["name"] if resume else None,
+        transcript["name"] if transcript else None,
+    )
     application.ats_kind = target.kind
     account = (
         _account_provider(db, vault, user_id, job) if target.kind in {"workday", "site"} else None
@@ -344,11 +380,13 @@ def submit(
             account=account,
             confirm_plan=(
                 lambda plan: (
-                    _preview_signature(target, plan, resume) == application.live_preview_signature
+                    _preview_signature(target, plan, resume, transcript)
+                    == application.live_preview_signature
                 )
             )
             if live
             else None,
+            transcript=transcript,
         )
     except engine.NeedsHuman as exc:
         _needs_human(application, exc)
@@ -361,7 +399,9 @@ def submit(
         _record(db, user_id, application, job, result)
         application.live_preview_signature = None
         if live and application.status == "preview_ready":
-            application.live_preview_signature = _preview_signature(target, result.planned, resume)
+            application.live_preview_signature = _preview_signature(
+                target, result.planned, resume, transcript
+            )
             application.status_detail = (
                 "The employer form or answers changed. Review the updated preview."
             )
