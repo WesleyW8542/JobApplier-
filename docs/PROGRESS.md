@@ -1,8 +1,9 @@
 # Progress
 
-**Current milestone:** 17, Production readiness: complete. All 17 roadmap milestones are
-implemented; the 16–17 batch is awaiting owner review.
-**Next:** see "Beyond the roadmap" in HANDOFF.md.
+**Current milestone:** 18, Codebase audit: complete, awaiting owner review.
+Phase 2 (M18–M27, the autonomous internship agent) is planned in ROADMAP.md; findings are
+in AUDIT.md.
+**Next:** 19, Eligibility screening on full job descriptions.
 
 ## Live employer submissions
 
