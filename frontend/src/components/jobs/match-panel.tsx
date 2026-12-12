@@ -64,14 +64,48 @@ export function MatchPanel({ jobId, onChanged }: { jobId: string; onChanged: () 
         <span className={`ml-auto rounded-full px-2 py-0.5 text-xs ${eligibility.tone}`}>{eligibility.label}</span>
       </div>
 
+      {match.relevance_score !== null && (
+        <div className="flex flex-wrap items-start gap-3 rounded-lg bg-white p-3 text-sm">
+          <span className={`rounded-lg px-2 py-0.5 font-semibold ${scoreTone(match.relevance_score)}`}>
+            {match.relevance_score}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-slate-800">
+              Relevance to your interests ·{" "}
+              {match.relevance === "relevant" ? "auto-apply" : match.relevance === "review" ? "review queue" : "skipped"}
+            </p>
+            {match.relevance_reason && (
+              <p className="text-xs text-slate-500">
+                {match.relevance_by === "ai" ? "AI: " : ""}
+                {match.relevance_reason}
+              </p>
+            )}
+            {match.description_status && match.description_status !== "fetched" && (
+              <p className="text-xs text-slate-500">
+                {match.description_status === "closed"
+                  ? "The employer’s page says this posting is closed."
+                  : match.description_status === "retry"
+                    ? "The employer’s site asked us to slow down; the full posting will be read later."
+                    : "The full posting couldn’t be read, so this is judged on the title."}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
       {match.eligibility.length > 0 && (
         <ul className="space-y-1.5">
-          {match.eligibility.map((c) => (
-            <li key={c.check} className="flex gap-2 text-sm text-slate-700">
+          {match.eligibility.map((c, i) => (
+            <li key={`${c.check}-${i}`} className="flex gap-2 text-sm text-slate-700">
               {c.result === "pass" && <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-label="Pass" />}
               {c.result === "review" && <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-label="Check" />}
               {c.result === "fail" && <XCircle className="mt-0.5 size-4 shrink-0 text-rose-600" aria-label="Fail" />}
-              <span>{c.detail}</span>
+              <span>
+                {c.detail}
+                {c.excerpt && (
+                  <q className="mt-0.5 block text-xs text-slate-500 italic">{c.excerpt}</q>
+                )}
+              </span>
             </li>
           ))}
         </ul>

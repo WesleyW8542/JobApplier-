@@ -66,6 +66,14 @@ class PreferencesIO(BaseModel):
     employment_types: list[EmploymentType] = Field(default_factory=list)
     max_age_days: int = Field(default=30, ge=1, le=365)
     min_score: int = Field(default=60, ge=0, le=100)
+    countries: list[Term] = Field(default_factory=list, max_length=20)
+    target_seasons: list[Term] = Field(default_factory=list, max_length=8)
+    interests: list[Term] = Field(default_factory=list, max_length=30)
+    internships_only: bool = False
+    max_experience_years: int = Field(default=1, ge=0, le=20)
+    apply_min_score: int = Field(default=75, ge=0, le=100)
+    review_min_score: int = Field(default=55, ge=0, le=100)
+    apply_within_days: int = Field(default=14, ge=1, le=120)
 
 
 class JobRefOut(BaseModel):

@@ -23,12 +23,16 @@ class MatchSummary(BaseModel):
     eligibility_status: str
     state: str
     ai_stale: bool
+    # Fit for the user's interests, 0–100, and its band: relevant | review | not_relevant.
+    relevance_score: int | None = None
+    relevance: str | None = None
 
 
 class EligibilityCheck(BaseModel):
     check: str
     result: str  # pass | review | fail
     detail: str
+    excerpt: str | None = None  # the posting's own words behind the check
 
 
 class MatchDetail(MatchSummary):
@@ -39,6 +43,9 @@ class MatchDetail(MatchSummary):
     ai_provider: str | None
     ai_model: str | None
     ai_scored_at: datetime | None
+    relevance_reason: str | None = None
+    relevance_by: str | None = None  # rules | ai
+    description_status: str | None = None  # fetched | unavailable | closed | retry
 
 
 class RefreshResult(BaseModel):

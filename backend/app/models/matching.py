@@ -35,5 +35,10 @@ class JobMatch(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     # résumé? relevant | not_relevant, judged by AI (or rules when no AI is available).
     relevance: Mapped[str | None] = mapped_column(String(16))
     relevance_reason: Mapped[str | None] = mapped_column(String(300))
+    # 0–100 fit for the user's interests (M19), from rules and, for borderline roles, AI.
+    # relevance holds its band: relevant (apply) | review | not_relevant (skip).
+    relevance_score: Mapped[int | None] = mapped_column(Integer)
+    relevance_by: Mapped[str | None] = mapped_column(String(8))  # rules | ai
+    relevance_inputs: Mapped[str | None] = mapped_column(String(64))  # match inputs scored
     score: Mapped[int] = mapped_column(Integer)  # what the UI shows: blended when AI scored
     state: Mapped[str] = mapped_column(String(20), default="new")  # new | saved | dismissed

@@ -519,3 +519,35 @@ transcript; résumé and CV fields get the default résumé. Other uploads (cove
 portfolios) are never generated or guessed. The transcript goes only to a form that asks
 for one, is never sent to an AI provider, and its digest joins the reviewed-preview
 signature only when it was attached, so adding one doesn't void earlier previews.
+
+### Eligibility screening on full postings (M19)
+
+Every source today is a GitHub list with titles only, so screening fetched nothing it could
+judge (AUDIT.md). Screening now runs inside each automation check:
+
+- **Cheap first.** A SQL shortlist (open, posted within `apply_within_days`, not dismissed or
+  already ineligible, a technical-looking title) caps network work; up to 25 postings per
+  check are fetched. No AI call happens in this pass.
+- **Public job data, not page scraping.** Greenhouse, Lever, Ashby, SmartRecruiters,
+  Workday and Oracle Recruiting publish each posting as JSON; other career sites usually
+  embed a schema.org `JobPosting`. Only public https hosts are fetched (the same check as
+  application targets), redirects are re-checked, responses are size-capped, and a 429 or
+  5xx leaves that host alone for the batch and retries after 6 hours. A 404 or an empty
+  Oracle result marks the posting closed.
+- **Mandatory requirements reject; preferred ones never do.** The reader tags each
+  sentence as required, preferred or body (by heading and by words like "preferred" or "a
+  plus") and keeps it as the check's excerpt. PhD-only, master's-only, a graduation window
+  that excludes the user, more years of professional experience than the user's limit
+  (coursework doesn't count against them), majors that exclude the user's, a different
+  internship season, new-grad/full-time/apprentice roles (when internships-only is on),
+  countries outside the user's list and closed postings all fail. Missing profile facts
+  turn a check into "review", never a guess.
+- **Relevance is separate from eligibility.** A 0–100 rules score (interest areas in the
+  title and posting, distinct coding signals, the user's skills, penalties for non-software
+  and hardware roles) files each eligible role into apply (≥75), review (55–74) or skip.
+  Review-band roles with a full posting are re-scored by AI in batches of 20; an AI score
+  stands until the posting or profile changes. Drafting needs `eligible` *and* the apply
+  band, so a high score never overrides a failed requirement.
+- **Title keywords no longer gate drafting.** They still filter the Jobs list and feed the
+  match score; interests drive relevance. The 24-hour freshness window became
+  `apply_within_days` (default 14), since closed postings are detected directly.

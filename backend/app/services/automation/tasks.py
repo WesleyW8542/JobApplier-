@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -39,6 +39,8 @@ from app.services.matching import service as matching
 from app.services.recruitment import service as recruitment
 from app.services.reports import mailer
 from app.services.reports import service as reports
+from app.services.screening import score as score_rules
+from app.services.screening import service as screening
 
 
 class TaskError(Exception):
@@ -107,32 +109,21 @@ def _recommended(db: Session, user_id: uuid.UUID, *, eligible_only: bool):
     # Applications go to every eligible role in the user's field: when their preferences name
     # title keywords, fitting them is the test and the match score only orders the queue.
     # Without keywords the score threshold stands in for "in my field".
-    if not (eligible_only and prefs is not None and prefs.keywords):
-        query = query.where(JobMatch.score >= threshold)
-    if eligible_only:
-        now = queue.now()
-        query = query.where(
-            Job.posted_date_confidence == "verified",
-            Job.posted_at.between(now - timedelta(hours=24), now),
-        )
-        if prefs is not None:
-            query = query.where(*discovery.preference_clauses(prefs, now, keywords=False))
-            titles = discovery.keyword_clause(prefs)
-            if titles is not None:
-                # In the user's field: a keyword title, or a role judged relevant to it.
-                # Hardware-leaning titles always need that judgement.
-                hardware = Job.title.op("~*", is_comparison=True)(relevance.HARDWARE_TITLE)
-                query = query.where(or_(and_(titles, ~hardware), JobMatch.relevance == "relevant"))
+    if not eligible_only:
+        return query.where(JobMatch.score >= threshold)
+    # Applications go to roles that pass every mandatory requirement *and* score in the
+    # apply band (M19). A high score never overrides an eligibility failure.
+    now = queue.now()
+    query = query.where(JobMatch.relevance == "relevant", *screening.window(prefs, now))
+    if prefs is not None:
+        query = query.where(*discovery.preference_clauses(prefs, now, keywords=False))
     return query
 
 
 def _unjudged(db: Session, user_id: uuid.UUID):
-    """Fresh, eligible internships that haven't been judged yet: outside the keywords, or
-    with a hardware-leaning title."""
+    """Borderline roles for an AI score: eligible, in the review band by the rules score,
+    with a full posting to read, not yet scored by AI."""
     prefs = discovery.get_preferences(db, user_id)
-    titles = discovery.keyword_clause(prefs) if prefs is not None else None
-    if titles is None:
-        return None
     now = queue.now()
     return (
         select(JobMatch, Job)
@@ -141,20 +132,13 @@ def _unjudged(db: Session, user_id: uuid.UUID):
             JobMatch.user_id == user_id,
             JobMatch.eligibility_status == "eligible",
             JobMatch.state != "dismissed",
-            JobMatch.relevance.is_(None),
-            Job.status == "open",
+            JobMatch.relevance == "review",
+            JobMatch.relevance_by == "rules",
+            Job.description_status == "fetched",
             discovery.visible_to(user_id),
-            Job.posted_date_confidence == "verified",
-            Job.posted_at.between(now - timedelta(hours=24), now),
-            or_(~titles, Job.title.op("~*", is_comparison=True)(relevance.HARDWARE_TITLE)),
-            or_(
-                Job.title.op("~*")(relevance.INTERNSHIP),
-                Job.employment_type == "internship",
-                Job.internship_track.is_not(None),
-            ),
-            *discovery.preference_clauses(prefs, now, keywords=False),
+            *screening.window(prefs, now),
         )
-        .order_by(Job.posted_at.desc(), Job.id)
+        .order_by(JobMatch.relevance_score.desc(), Job.posted_at.desc(), Job.id)
         .limit(relevance.BATCH)
     )
 
@@ -184,6 +168,8 @@ def _queue_drafts(db: Session, user_id: uuid.UUID, prefs: AutomationSettings) ->
 def match(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
     prefs = _check_active(db, task.user_id)
     updated, total = matching.refresh(db, task.user_id)
+    # Full postings for a bounded shortlist, mandatory requirements, relevance scores.
+    screened = screening.run(db, task.user_id, transport=ctx.discovery_transport)
     ai_queued = drafts_queued = 0
 
     if prefs.auto_ai_score:
@@ -204,9 +190,8 @@ def match(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
     relevance_queued = False
     if prefs.prepare_drafts:
         drafts_queued = _queue_drafts(db, task.user_id, prefs)
-        unjudged = _unjudged(db, task.user_id)
-        if unjudged is not None and db.execute(unjudged.limit(1)).first() is not None:
-            # One batch per check: roles outside the keywords get a relevance verdict.
+        if db.execute(_unjudged(db, task.user_id).limit(1)).first() is not None:
+            # One batch per check: borderline roles get an AI relevance score.
             relevance_queued = queue.enqueue(
                 db, task.user_id, "relevance", f"relevance:{task.user_id}:{task.id}"
             )
@@ -217,43 +202,44 @@ def match(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
         "ai_scores_queued": ai_queued,
         "drafts_queued": drafts_queued,
         "relevance_queued": relevance_queued,
+        **screened,
     }
 
 
 def judge_relevance(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
-    """Decide whether internships outside the user's keywords would help a software résumé,
-    then queue drafts for the relevant ones. AI first; rules when no AI provider works."""
+    """AI relevance scores for borderline roles, then drafts for those now in the apply
+    band. Without a working AI provider the rules scores stand."""
     prefs = _check_active(db, task.user_id)
-    query = _unjudged(db, task.user_id)
-    rows = db.execute(query).all() if query is not None else []
+    rows = db.execute(_unjudged(db, task.user_id)).all()
     if not rows:
         return {"checked": 0, "relevant": 0, "by": "none", "drafts_queued": 0}
     jobs = [job for _, job in rows]
-    targets = discovery.get_preferences(db, task.user_id).keywords
-    verdicts: dict[int, relevance.Verdict] = {}
-    by = "ai"
+    job_prefs = discovery.get_preferences(db, task.user_id)
+    targets = list(job_prefs.interests or score_rules.DEFAULT_INTERESTS) + list(
+        job_prefs.keywords[:10]
+    )
     try:
         routed = asyncio.run(
             ctx.ai_router.run(db, task.user_id, relevance.build_request(jobs, targets))
         )
-        verdicts = relevance.read_output(routed.result.output, jobs)
     except (NoProviderConfiguredError, AIUnavailableError):
-        by = "rules"
-        verdicts = {index: relevance.by_rules(job) for index, job in enumerate(jobs)}
+        return {"checked": 0, "relevant": 0, "by": "rules", "drafts_queued": 0}
+    verdicts = relevance.read_output(routed.result.output, jobs)
+    relevant = 0
     for index, (m, _) in enumerate(rows):
         verdict = verdicts.get(index)
-        if verdict is not None:
-            m.relevance = "relevant" if verdict.relevant else "not_relevant"
-            m.relevance_reason = verdict.reason
+        if verdict is None:
+            continue
+        m.relevance_score, m.relevance_reason = verdict.score, verdict.reason
+        m.relevance_by, m.relevance_inputs = "ai", m.inputs_hash
+        m.relevance = score_rules.band(
+            verdict.score, job_prefs.apply_min_score, job_prefs.review_min_score
+        )
+        relevant += m.relevance == "relevant"
     db.commit()
     drafts = _queue_drafts(db, task.user_id, prefs) if prefs.prepare_drafts else 0
     db.commit()
-    return {
-        "checked": len(verdicts),
-        "relevant": sum(v.relevant for v in verdicts.values()),
-        "by": by,
-        "drafts_queued": drafts,
-    }
+    return {"checked": len(verdicts), "relevant": relevant, "by": "ai", "drafts_queued": drafts}
 
 
 def _job(db: Session, task: TaskRun) -> Job:
@@ -283,13 +269,17 @@ def ai_score(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
     return {"job_id": str(job.id), "score": m.score, "ai_score": m.ai_score}
 
 
-def _fresh(job: Job) -> bool:
+def _fresh(db: Session, user_id: uuid.UUID, job: Job) -> bool:
+    """Open, not reported closed, and posted within the user's apply window."""
+    prefs = discovery.get_preferences(db, user_id)
+    days = prefs.apply_within_days if prefs is not None else 14
     now = queue.now()
     return (
         job.status == "open"
+        and job.description_status != "closed"
         and job.posted_date_confidence == "verified"
         and job.posted_at is not None
-        and now - timedelta(hours=24) <= job.posted_at <= now
+        and now - timedelta(days=days) <= job.posted_at <= now
     )
 
 
@@ -330,9 +320,9 @@ def prepare_draft(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, A
     job = _job(db, task)
     if not prefs.prepare_drafts:
         raise TaskError("Automatic draft preparation is turned off.", retry=False)
-    if not _fresh(job):
+    if not _fresh(db, task.user_id, job):
         raise TaskError(
-            "The posting is closed or lacks a verified date in the last 24 hours.", retry=False
+            "The posting is closed or wasn't posted within your apply window.", retry=False
         )
     matching.ensure_match(db, task.user_id, job)
     if not db.scalar(_recommended(db, task.user_id, eligible_only=True).where(Job.id == job.id)):

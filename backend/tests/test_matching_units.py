@@ -111,10 +111,13 @@ def test_closed_listing_and_excluded_title_fail():
     assert status == "ineligible" and checks == {"excluded_title": "fail"}
 
 
-def test_graduation_year_mismatch_is_review_not_fail():
+def test_graduation_window_is_a_mandatory_requirement():
+    may_2028 = cand(graduation=(2028, 5))
     j = job(description="For students graduating in 2027.")
+    assert status_of(j, may_2028) == ("ineligible", {"graduation": "fail"})
+    assert status_of(job(description="Class of 2028 only."), may_2028)[0] == "eligible"
+    # Without an expected graduation date in the profile, the user checks it.
     assert status_of(j, cand()) == ("needs_review", {"graduation": "review"})
-    assert status_of(job(description="Class of 2028 only."), cand())[0] == "eligible"
 
 
 # ---- rules score ----

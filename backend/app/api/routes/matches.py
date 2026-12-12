@@ -28,7 +28,7 @@ def refresh_matches(ctx: AuthDep, db: DbDep) -> RefreshResult:
 @router.get("/{job_id}", response_model=MatchDetail)
 def get_match(job_id: uuid.UUID, ctx: AuthDep, db: DbDep) -> MatchDetail:
     job = _job_or_404(db, ctx.user.id, job_id)
-    return matching.detail(matching.ensure_match(db, ctx.user.id, job))
+    return matching.detail(matching.ensure_match(db, ctx.user.id, job), job)
 
 
 @router.post("/{job_id}/ai-score", response_model=MatchDetail)
@@ -50,11 +50,11 @@ async def ai_score_match(
                 ],
             },
         ) from exc
-    return matching.detail(match)
+    return matching.detail(match, job)
 
 
 @router.put("/{job_id}/state", response_model=MatchDetail)
 def set_match_state(job_id: uuid.UUID, body: StateIn, ctx: AuthDep, db: DbDep) -> MatchDetail:
     job = _job_or_404(db, ctx.user.id, job_id)
     match = matching.ensure_match(db, ctx.user.id, job)
-    return matching.detail(matching.set_state(db, match, body.state))
+    return matching.detail(matching.set_state(db, match, body.state), job)

@@ -68,6 +68,14 @@ export type Preferences = {
   employment_types: EmploymentType[];
   max_age_days: number;
   min_score: number;
+  countries: string[];
+  target_seasons: string[];
+  interests: string[];
+  internships_only: boolean;
+  max_experience_years: number;
+  apply_min_score: number;
+  review_min_score: number;
+  apply_within_days: number;
 };
 
 export const SOURCE_INFO: Record<SourceKind, { label: string; placeholder: string; help: string }> = {
@@ -138,11 +146,16 @@ export type MatchSummary = {
   eligibility_status: "eligible" | "needs_review" | "ineligible";
   state: "new" | "saved" | "dismissed";
   ai_stale: boolean;
+  relevance_score: number | null;
+  relevance: "relevant" | "review" | "not_relevant" | null;
 };
 
 export type MatchDetail = MatchSummary & {
   job_id: string;
-  eligibility: { check: string; result: "pass" | "review" | "fail"; detail: string }[];
+  eligibility: { check: string; result: "pass" | "review" | "fail"; detail: string; excerpt?: string | null }[];
+  relevance_reason: string | null;
+  relevance_by: "rules" | "ai" | null;
+  description_status: "fetched" | "unavailable" | "closed" | "retry" | null;
   rules_detail: {
     components: Record<"skills" | "role" | "location" | "type", { points: number; max: number }>;
     matched_skills: string[];

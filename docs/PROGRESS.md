@@ -1,9 +1,19 @@
 # Progress
 
-**Current milestone:** 18, Codebase audit: complete, awaiting owner review.
+**Current milestone:** 19, Eligibility screening: complete, awaiting owner review.
 Phase 2 (M18–M27, the autonomous internship agent) is planned in ROADMAP.md; findings are
 in AUDIT.md.
-**Next:** 19, Eligibility screening on full job descriptions.
+**Next:** 20, Application state machine.
+
+## Eligibility screening (M19)
+
+- `services/screening`: posting fetcher (public ATS JSON and schema.org), requirement
+  reader with excerpts, 0–100 relevance score, and the per-check screening pass.
+- Mandatory failures live in `matching.rules.eligibility`; drafting needs eligible plus the
+  apply band. Settings are in Job preferences → Screening for auto-apply.
+- Limits: requirements are read by patterns, so unusual wording can slip through (AI only
+  re-scores relevance, not eligibility); Workday rate-limits bursts, so its postings arrive
+  over several checks; postings without a verified date are never auto-applied to.
 
 ## Live employer submissions
 

@@ -111,10 +111,12 @@ def summary(match: JobMatch) -> MatchSummary:
         eligibility_status=match.eligibility_status,
         state=match.state,
         ai_stale=match.ai_inputs_hash is not None and match.ai_inputs_hash != match.inputs_hash,
+        relevance_score=match.relevance_score,
+        relevance=match.relevance if match.relevance_score is not None else None,
     )
 
 
-def detail(match: JobMatch) -> MatchDetail:
+def detail(match: JobMatch, job: Job | None = None) -> MatchDetail:
     return MatchDetail(
         **summary(match).model_dump(),
         job_id=match.job_id,
@@ -124,4 +126,7 @@ def detail(match: JobMatch) -> MatchDetail:
         ai_provider=match.ai_provider,
         ai_model=match.ai_model,
         ai_scored_at=match.ai_scored_at,
+        relevance_reason=match.relevance_reason,
+        relevance_by=match.relevance_by,
+        description_status=job.description_status if job is not None else None,
     )

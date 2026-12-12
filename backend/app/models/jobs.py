@@ -33,6 +33,10 @@ class Job(UUIDPrimaryKey, Base):
     employment_type: Mapped[str | None] = mapped_column(String(30))
     internship_track: Mapped[str | None] = mapped_column(String(16))
     description: Mapped[str] = mapped_column(Text, default="")  # plain text, never HTML
+    # Full posting fetched from the employer's job system (M19):
+    # None (not tried) | fetched | unavailable | closed
+    description_status: Mapped[str | None] = mapped_column(String(12))
+    description_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     application_url: Mapped[str] = mapped_column(String(2000))
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     posted_date_confidence: Mapped[str] = mapped_column(String(10), default="unknown")
@@ -97,3 +101,14 @@ class JobPreferences(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     max_age_days: Mapped[int] = mapped_column(Integer, default=30)
     # Match score at or above which a job counts as recommended (M7).
     min_score: Mapped[int] = mapped_column(Integer, default=60, server_default="60")
+    # Screening (M19). Empty lists mean no limit.
+    countries: Mapped[list[str]] = _str_array()  # e.g. United States
+    target_seasons: Mapped[list[str]] = _str_array()  # e.g. Summer 2027
+    interests: Mapped[list[str]] = _str_array()  # e.g. backend engineering, applied AI
+    internships_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    max_experience_years: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Relevance bands: apply automatically at or above, review queue at or above, else skip.
+    apply_min_score: Mapped[int] = mapped_column(Integer, default=75, server_default="75")
+    review_min_score: Mapped[int] = mapped_column(Integer, default=55, server_default="55")
+    # Only postings this recent are applied to (closed ones never are).
+    apply_within_days: Mapped[int] = mapped_column(Integer, default=14, server_default="14")

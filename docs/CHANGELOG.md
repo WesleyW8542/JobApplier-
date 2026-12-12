@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Screen internships on their full postings: fetch each shortlisted posting from the employer's job system, reject roles with requirements the user can't meet (PhD or master's only, graduation window, experience, major, season, full-time, country, closed), score relevance 0–100 with configurable apply and review thresholds, and show the score and the posting's own words on each job.
+
 - Attach the default transcript to application forms that ask for one, and show Résumé and Transcript slots on the Documents page. A required transcript that isn't uploaded stops the preview with a link to Documents.
 
 - Auto-apply now checks for new postings every 10 minutes instead of every hour. The check interval is stored in minutes (at least 10, matching the per-source download cooldown).

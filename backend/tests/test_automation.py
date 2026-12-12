@@ -379,11 +379,12 @@ def test_settings_schema_has_no_way_to_turn_on_submission():
     assert "submit" not in " ".join(AutomationSettingsIn.model_fields)
 
 
-def test_automated_drafts_require_a_verified_posting_in_the_last_day(app, client):
+def test_automated_drafts_require_a_verified_posting_in_the_apply_window(app, client):
     from app.models.jobs import Job
 
     setup_user(client)
-    client.put("/api/jobs/preferences", json={"min_score": 0}, headers=H)
+    prefs = {"min_score": 0, "apply_within_days": 14}
+    assert client.put("/api/jobs/preferences", json=prefs, headers=H).status_code == 200
     enable(client, prepare_drafts=True)
     uid = user_id(app, "ada@example.com")
     with app.state.sessionmaker() as db:
@@ -391,8 +392,8 @@ def test_automated_drafts_require_a_verified_posting_in_the_last_day(app, client
         fresh = jobs["Software Engineer Intern"]
         job_id = fresh.id
         now = queue.now()
-        fresh.posted_at = now - timedelta(hours=1)
-        jobs["Data Engineer Intern"].posted_at = now - timedelta(hours=25)
+        fresh.posted_at = now - timedelta(days=3)
+        jobs["Data Engineer Intern"].posted_at = now - timedelta(days=20)
         jobs["Senior Accountant"].posted_date_confidence = "inferred"
         queue.enqueue(db, uid, "match", "test:freshness")
         db.commit()
@@ -400,9 +401,9 @@ def test_automated_drafts_require_a_verified_posting_in_the_last_day(app, client
         assert tasks.match(ctx_for(app), db, task)["drafts_queued"] == 1
         queued = db.scalars(select(TaskRun).where(TaskRun.kind == "prepare_draft")).one()
         assert queued.payload["job_id"] == str(job_id)
-        fresh.posted_at = now - timedelta(hours=25)
+        fresh.posted_at = now - timedelta(days=15)
         db.commit()
-        with pytest.raises(TaskError, match="last 24 hours") as err:
+        with pytest.raises(TaskError, match="apply window") as err:
             tasks.prepare_draft(ctx_for(app), db, queued)
         assert err.value.retry is False
         assert db.scalar(select(Application)) is None
@@ -424,8 +425,9 @@ def test_auto_apply_switch_checks_hourly_and_turns_off(client, app):
     assert states["discover"] == "cancelled"
 
 
-def _outside_keywords(app, client):
-    """A fresh "Data Engineer Intern" that misses the user's only keyword."""
+def _borderline(app, client):
+    """A fresh "Data Engineer Intern" with a full posting: its title names none of the
+    default interests, so the rules score files it under review."""
     from app.models.jobs import Job
 
     setup_user(client)
@@ -438,8 +440,14 @@ def _outside_keywords(app, client):
         for title in ("Software Engineer Intern", "Data Engineer Intern"):
             jobs[title].posted_at = queue.now() - timedelta(hours=1)
             jobs[title].posted_date_confidence = "verified"
+        data = jobs["Data Engineer Intern"]
+        data.description = (
+            "Build data pipelines in Python and SQL on AWS. Write tests, use Git, and ship "
+            "services behind REST APIs."
+        )
+        data.description_status = "fetched"
         db.commit()
-        return uid, jobs["Data Engineer Intern"].id
+        return uid, data.id
 
 
 def _run_match(app, uid):
@@ -450,26 +458,33 @@ def _run_match(app, uid):
         return tasks.match(ctx_for(app), db, task)
 
 
-def test_roles_outside_the_keywords_are_judged_by_ai_and_relevant_ones_drafted(app, client):
-    uid, data_job = _outside_keywords(app, client)
+def _match_for(db, job_id) -> JobMatch:
+    return db.scalar(select(JobMatch).where(JobMatch.job_id == job_id))
+
+
+def test_borderline_roles_are_scored_by_ai_and_drafted_when_they_reach_the_apply_band(app, client):
+    uid, data_job = _borderline(app, client)
     fakes = _fake_router(
         app,
         {
             ProviderKind.LOCAL: [
-                {"roles": [{"id": "J1", "relevant": True, "reason": "Builds pipelines in Python."}]}
+                {"roles": [{"id": "J1", "score": 88, "reason": "Builds pipelines in Python."}]}
             ]
         },
     )
     client.put("/api/ai/providers/local", json={"enabled": True, "model": "m"}, headers=H)
     result = _run_match(app, uid)
-    assert result["relevance_queued"] and result["drafts_queued"] == 1  # the keyword job
-
+    assert result["relevance_queued"] and result["drafts_queued"] == 1  # the SWE title
     with app.state.sessionmaker() as db:
+        m = _match_for(db, data_job)
+        assert m.relevance == "review" and m.relevance_by == "rules"
+        assert 55 <= m.relevance_score < 75
+
         task = db.scalars(select(TaskRun).where(TaskRun.kind == "relevance")).one()
         out = tasks.judge_relevance(ctx_for(app), db, task)
         assert out == {"checked": 1, "relevant": 1, "by": "ai", "drafts_queued": 1}
-        m = db.scalar(select(JobMatch).where(JobMatch.job_id == data_job))
-        assert m.relevance == "relevant" and "Python" in m.relevance_reason
+        m = _match_for(db, data_job)
+        assert (m.relevance, m.relevance_score, m.relevance_by) == ("relevant", 88, "ai")
         drafted = {
             t.payload["job_id"]
             for t in db.scalars(select(TaskRun).where(TaskRun.kind == "prepare_draft"))
@@ -478,51 +493,52 @@ def test_roles_outside_the_keywords_are_judged_by_ai_and_relevant_ones_drafted(a
     request = fakes[ProviderKind.LOCAL].requests[0]
     assert "Data Engineer Intern" in request.untrusted_context  # postings are marked untrusted
     assert "ada@example.com" not in request.instructions + request.untrusted_context
-    # Judged once: the next check has nothing left to ask about.
+    # Scored once: an AI score stands until the posting or profile changes.
     assert not _run_match(app, uid)["relevance_queued"]
 
 
-def test_without_ai_the_rules_judge_relevance(app, client):
-    uid, data_job = _outside_keywords(app, client)
+def test_without_ai_the_rules_score_stands(app, client):
+    uid, data_job = _borderline(app, client)
     assert _run_match(app, uid)["relevance_queued"]
     with app.state.sessionmaker() as db:
         task = db.scalars(select(TaskRun).where(TaskRun.kind == "relevance")).one()
         out = tasks.judge_relevance(ctx_for(app), db, task)
-        assert out["by"] == "rules" and out["checked"] == 1
-        m = db.scalar(select(JobMatch).where(JobMatch.job_id == data_job))
-        assert m.relevance in {"relevant", "not_relevant"}
-        assert m.relevance_reason.startswith("Checked by rules")
+        assert out["by"] == "rules" and out["drafts_queued"] == 0
+        m = _match_for(db, data_job)
+        assert m.relevance == "review" and m.relevance_reason.startswith("Checked by rules")
 
 
-def test_hardware_titles_need_a_relevance_check_even_when_they_match_keywords(app, client):
+def test_a_high_score_never_overrides_a_mandatory_requirement(app, client):
     from app.models.jobs import Job
-    from app.services.matching import relevance
 
-    uid, data_job = _outside_keywords(app, client)
+    uid, _ = _borderline(app, client)
+    with app.state.sessionmaker() as db:
+        job = db.scalar(select(Job).where(Job.title == "Software Engineer Intern"))
+        job.description = (
+            "Minimum qualifications\nCurrently enrolled in a PhD program in Computer Science."
+            "\nPython, Java, Git, algorithms, distributed systems."
+        )
+        phd_job = job.id
+        db.commit()
+    assert _run_match(app, uid)["drafts_queued"] == 0
+    with app.state.sessionmaker() as db:
+        m = _match_for(db, phd_job)
+        assert m.eligibility_status == "ineligible"
+        degree = next(c for c in m.eligibility if c["check"] == "degree")
+        assert degree["result"] == "fail" and "PhD program" in degree["excerpt"]
+
+
+def test_hardware_titles_score_low_even_when_they_match_keywords(app, client):
+    from app.models.jobs import Job
+
+    uid, _ = _borderline(app, client)
     with app.state.sessionmaker() as db:
         job = db.scalar(select(Job).where(Job.title == "Software Engineer Intern"))
         job.title = "Electrical Design and Embedded Software Engineer Intern"
         job.description = "Design circuit boards and PCB layouts; some MATLAB scripting."
         hardware_job = job.id
         db.commit()
-    result = _run_match(app, uid)
-    assert result["drafts_queued"] == 0  # the keyword alone no longer qualifies it
+    assert _run_match(app, uid)["drafts_queued"] == 0
     with app.state.sessionmaker() as db:
-        task = db.scalars(select(TaskRun).where(TaskRun.kind == "relevance")).one()
-        out = tasks.judge_relevance(ctx_for(app), db, task)
-        assert out["by"] == "rules" and out["checked"] == 2
-        m = db.scalar(select(JobMatch).where(JobMatch.job_id == hardware_job))
+        m = _match_for(db, hardware_job)
         assert m.relevance == "not_relevant" and "hardware" in m.relevance_reason
-        drafted = {
-            t.payload["job_id"]
-            for t in db.scalars(select(TaskRun).where(TaskRun.kind == "prepare_draft"))
-        }
-        assert str(hardware_job) not in drafted
-
-    # Rules let a hardware-titled role through only when it is mostly real programming.
-    coding = Job(
-        title="Hardware Test Automation Intern",
-        description="Write Python and C++ test software, REST APIs, Docker, Linux and Git.",
-    )
-    assert relevance.by_rules(coding).relevant
-    assert not relevance.hardware_title("Embedded Software Intern")

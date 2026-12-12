@@ -30,10 +30,10 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 | `ai_settings` | 5 ✅ | user_id (unique), allow_fallback, allow_paid_fallback (both default false) |
 | `ai_usage_events` | 5 ✅ | user_id, provider, model, task, billing_mode, status, input/output tokens, reported_cost_usd NULL, latency_ms; never prompts or outputs |
 | `provider_switch_events` | 5 ✅ | user_id, task, from_provider, to_provider, reason |
-| `jobs` (shared, no user_id) | 6 ✅ | fingerprint (unique), company, title, location, remote, employment_type, description (plain text), application_url, posted_at, posted_date_confidence, deadline, salary_text, status (open/closed), first_seen_at, last_seen_at, closed_at |
+| `jobs` (shared, no user_id) | 6 ✅ | fingerprint (unique), company, title, location, remote, employment_type, description (plain text), application_url, posted_at, posted_date_confidence, deadline, salary_text, status (open/closed), first_seen_at, last_seen_at, closed_at, description_status (fetched/unavailable/closed/retry, M19), description_fetched_at |
 | `job_source_refs` (shared) | 6 ✅ | job_id (cascade), source, board, source_job_id (unique triple), url, active, last_seen_at |
 | `job_sources` | 6 ✅ | user_id, kind, identifier (unique per user), label, enabled, last_fetched_at, last_status, last_error, job_count |
-| `job_preferences` | 6 ✅ | user_id (unique), keywords[], exclude_keywords[], locations[], remote_ok, employment_types[], max_age_days, min_score (recommendation threshold, M7) |
+| `job_preferences` | 6 ✅ | user_id (unique), keywords[], exclude_keywords[], locations[], remote_ok, employment_types[], max_age_days, min_score (recommendation threshold, M7), countries[], target_seasons[], interests[], internships_only, max_experience_years, apply_min_score (75), review_min_score (55), apply_within_days (14) (screening, M19) |
 | `job_matches` | 7 ✅ | user_id, job_id (unique pair, cascade), eligibility_status, eligibility JSONB, rules_score, rules_detail JSONB, inputs_hash, ai_score, ai_explanation JSONB (grounded), ai_provider, ai_model, ai_inputs_hash, ai_scored_at, score (shown), state (new/saved/dismissed) |
 | `applications` | 8 | user_id, job_id (unique pair → no duplicate applications), status, mode, idempotency_key, submitted_at, confirmation JSONB |
 | `application_events` | 8 | application_id, user_id, type, detail JSONB (redacted), at |
@@ -66,5 +66,5 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 ### Columns added for live employer forms
 - `applications`: ats_kind, status_detail, action_reason, form_summary (JSONB of
   label, answer and source) and live_preview_signature.
-- `job_matches`: relevance (relevant/not_relevant) and relevance_reason.
+- `job_matches`: relevance (band: relevant/review/not_relevant), relevance_reason, relevance_score (0–100), relevance_by (rules/ai), relevance_inputs (M19). Eligibility checks may carry an `excerpt` from the posting.
 - `automation_settings`: live_autonomous_approved (default false).

@@ -1,12 +1,13 @@
 # Handoff
 
-_Last updated: 2026-12-11, end of Milestone 18 (audit)._
+_Last updated: 2026-12-11, end of Milestone 19 (eligibility screening)._
 
 ## State
 Milestones 1–17 are implemented. Phase 2, the autonomous internship agent (M18–M27), is
 planned in ROADMAP.md. Start with AUDIT.md: it lists the measured root causes, so a new
-session doesn't need to re-read the codebase. Next is M19, eligibility screening on full
-job descriptions.
+session doesn't need to re-read the codebase. M19 (screening on full postings) is done:
+see DECISIONS.md "Eligibility screening on full postings". Next is M20, the application
+state machine.
 
 ## Live employer submissions
 

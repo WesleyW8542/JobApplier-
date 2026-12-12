@@ -239,7 +239,11 @@ def test_unready_applications_are_not_submitted(client, app):
 
 def test_autonomous_mode_submits_eligible_drafts_within_the_limit(client, app):
     ready_profile(client, app, remember_age=True)
-    client.put("/api/jobs/preferences", json={"min_score": 0}, headers=H)
+    client.put(
+        "/api/jobs/preferences",
+        json={"min_score": 0, "interests": ["Software Engineering", "Data Engineering"]},
+        headers=H,
+    )
     app.state.settings.max_operating_mode = OperatingMode.AUTONOMOUS
     set_mode(client, "autonomous", acknowledge_autonomous=True)
     client.put(

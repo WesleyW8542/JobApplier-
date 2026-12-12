@@ -526,6 +526,14 @@ def update_preferences(db: Session, user_id: uuid.UUID, data: PreferencesIO) -> 
     prefs.employment_types = [t.value for t in dict.fromkeys(data.employment_types)]
     prefs.max_age_days = data.max_age_days
     prefs.min_score = data.min_score
+    prefs.countries = list(dict.fromkeys(data.countries))
+    prefs.target_seasons = list(dict.fromkeys(data.target_seasons))
+    prefs.interests = list(dict.fromkeys(data.interests))
+    prefs.internships_only = data.internships_only
+    prefs.max_experience_years = data.max_experience_years
+    prefs.apply_min_score = data.apply_min_score
+    prefs.review_min_score = min(data.review_min_score, data.apply_min_score)
+    prefs.apply_within_days = data.apply_within_days
     db.add(prefs)
     db.commit()
     return prefs
