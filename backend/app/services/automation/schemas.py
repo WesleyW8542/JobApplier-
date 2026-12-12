@@ -11,7 +11,8 @@ class AutomationSettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     enabled: bool = False
-    discovery_interval_hours: int = Field(default=6, ge=1, le=48)
+    # At least 10 minutes: a source is never re-downloaded sooner (discovery COOLDOWN).
+    discovery_interval_minutes: int = Field(default=360, ge=10, le=2880)
     auto_ai_score: bool = False
     ai_daily_limit: int = Field(default=10, ge=0, le=100)
     prepare_drafts: bool = False

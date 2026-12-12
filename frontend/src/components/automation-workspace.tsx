@@ -11,7 +11,7 @@ type Mode = "dry_run" | "review" | "autonomous";
 
 type AutomationSettings = {
   enabled: boolean;
-  discovery_interval_hours: number;
+  discovery_interval_minutes: number;
   auto_ai_score: boolean;
   ai_daily_limit: number;
   prepare_drafts: boolean;
@@ -78,6 +78,8 @@ const quietButton =
   "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50";
 const numberStyle = "mt-1 block w-24 rounded-md border border-slate-300 px-2 py-1 text-sm";
 
+const every = (minutes: number) =>
+  minutes === 60 ? "hour" : minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} minutes`;
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "—");
 const time = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "—";
@@ -170,7 +172,7 @@ function AutoApply({ status, tasks, onChange }: {
           <h2 id="auto-apply-title" className="text-xl font-semibold text-slate-900">Auto-apply</h2>
           <p className="mt-1 text-sm text-slate-600">
             {on
-              ? `On · checks for new roles every ${status.settings.discovery_interval_hours} hour(s). Next check ${time(status.settings.next_discovery_at)}.`
+              ? `On · watching for new roles every ${every(status.settings.discovery_interval_minutes)}. Next check ${time(status.settings.next_discovery_at)}.`
               : mode === "dry_run"
                 ? "Choose how applications are sent below, then turn it on."
                 : "Off · turn it on to apply to new roles in your field as they're posted."}
@@ -363,7 +365,7 @@ function Limits({ initial, onSaved }: { initial: AutomationSettings; onSaved: (m
         method: "PUT",
         body: JSON.stringify({
           enabled: form.enabled,
-          discovery_interval_hours: form.discovery_interval_hours,
+          discovery_interval_minutes: form.discovery_interval_minutes,
           auto_ai_score: form.auto_ai_score,
           ai_daily_limit: form.ai_daily_limit,
           prepare_drafts: form.prepare_drafts,
@@ -383,9 +385,9 @@ function Limits({ initial, onSaved }: { initial: AutomationSettings; onSaved: (m
     <form onSubmit={save} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block text-sm text-slate-700">
-          Check every (hours)
-          <input type="number" min={1} max={48} required className={numberStyle}
-            value={form.discovery_interval_hours} onChange={(e) => set("discovery_interval_hours", Number(e.target.value))} />
+          Check every (minutes)
+          <input type="number" min={10} max={2880} step={5} required className={numberStyle}
+            value={form.discovery_interval_minutes} onChange={(e) => set("discovery_interval_minutes", Number(e.target.value))} />
         </label>
         <label className="block text-sm text-slate-700">
           Applications started per day

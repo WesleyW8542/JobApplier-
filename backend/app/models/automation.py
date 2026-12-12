@@ -17,7 +17,7 @@ class AutomationSettings(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     paused: Mapped[bool] = mapped_column(Boolean, default=False)  # emergency pause
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    discovery_interval_hours: Mapped[int] = mapped_column(Integer, default=6)
+    discovery_interval_minutes: Mapped[int] = mapped_column(Integer, default=360)
     auto_ai_score: Mapped[bool] = mapped_column(Boolean, default=False)
     ai_daily_limit: Mapped[int] = mapped_column(Integer, default=10)
     prepare_drafts: Mapped[bool] = mapped_column(Boolean, default=False)

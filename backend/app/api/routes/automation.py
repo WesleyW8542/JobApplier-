@@ -115,7 +115,7 @@ def start_applying(
     except service.ModeNotAllowed as exc:
         raise HTTPException(409, str(exc)) from exc
     message = (
-        "Auto-apply is on. It checks your sources now and then every hour."
+        "Auto-apply is on. It checks your sources now and then every 10 minutes."
         if queued
         else "Instructions saved. Discovery was already queued this minute."
     )

@@ -36,16 +36,18 @@ def update_settings(
     db: Session, user_id: uuid.UUID, data: AutomationSettingsIn
 ) -> AutomationSettings:
     prefs = get_settings(db, user_id)
-    was_enabled, old_interval = prefs.enabled, prefs.discovery_interval_hours
+    was_enabled, old_interval = prefs.enabled, prefs.discovery_interval_minutes
     for field, value in data.model_dump().items():
         setattr(prefs, field, value)
-    if prefs.enabled and (not was_enabled or old_interval != prefs.discovery_interval_hours):
+    if prefs.enabled and (not was_enabled or old_interval != prefs.discovery_interval_minutes):
         prefs.next_discovery_at = queue.now()  # first run soon after turning it on
     db.commit()
     if was_enabled and not prefs.enabled:
         queue.cancel_queued(db, user_id)
     return prefs
 
+
+AUTO_APPLY_MINUTES = 10
 
 MODE_RANK = {"dry_run": 0, "review": 1, "autonomous": 2}
 
@@ -120,7 +122,7 @@ def run_now(db: Session, user_id: uuid.UUID) -> bool:
     added = queue.enqueue(db, user_id, "discover", f"discover:manual:{user_id}:{slot}")
     if added and prefs.enabled:
         # A manual run counts as the scheduled one: don't queue a second right behind it.
-        prefs.next_discovery_at = queue.now() + timedelta(hours=prefs.discovery_interval_hours)
+        prefs.next_discovery_at = queue.now() + timedelta(minutes=prefs.discovery_interval_minutes)
     db.commit()
     return added
 
@@ -150,8 +152,10 @@ def start_applying(
     prefs.application_instructions = instructions
     prefs.enabled = True
     prefs.prepare_drafts = True
-    prefs.discovery_interval_hours = 1  # auto-apply checks for new postings every hour
-    prefs.next_discovery_at = queue.now() + timedelta(hours=prefs.discovery_interval_hours)
+    # Auto-apply keeps watching: a check every 10 minutes, the shortest gap at which a
+    # source is downloaded again (discovery COOLDOWN), so the lists are never hammered.
+    prefs.discovery_interval_minutes = AUTO_APPLY_MINUTES
+    prefs.next_discovery_at = queue.now() + timedelta(minutes=AUTO_APPLY_MINUTES)
     return run_now(db, user_id)
 
 
@@ -182,12 +186,12 @@ def tick(db: Session, at: datetime | None = None) -> int:
     )
     queued = 0
     for prefs in due:
-        hours = prefs.discovery_interval_hours
-        slot = int(at.timestamp() // (hours * 3600))
+        minutes = prefs.discovery_interval_minutes
+        slot = int(at.timestamp() // (minutes * 60))
         queued += queue.enqueue(
-            db, prefs.user_id, "discover", f"discover:{prefs.user_id}:{hours}h:{slot}"
+            db, prefs.user_id, "discover", f"discover:{prefs.user_id}:{minutes}m:{slot}"
         )
-        prefs.next_discovery_at = at + timedelta(hours=hours)
+        prefs.next_discovery_at = at + timedelta(minutes=minutes)
     db.commit()
     return queued
 

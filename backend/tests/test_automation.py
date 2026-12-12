@@ -168,7 +168,7 @@ def test_tick_queues_once_per_slot_and_skips_paused_or_disabled(app):
         (carol, "carol@example.com"),
     ):
         register(c, email)
-    enable(alice, discovery_interval_hours=6)
+    enable(alice, discovery_interval_minutes=360)
     enable(bob)
     bob.post("/api/automation/pause", headers=H)
     carol.get("/api/automation/status")  # settings row exists, automation off
@@ -319,7 +319,7 @@ def test_status_settings_and_run_now(client, app):
     unknown = client.put("/api/automation/settings", json={"submit": True}, headers=H)
     assert unknown.status_code == 422
 
-    on = enable(client, discovery_interval_hours=12)
+    on = enable(client, discovery_interval_minutes=720)
     assert on["next_discovery_at"] is not None
 
     assert client.post("/api/automation/run-now", headers=H).json()["queued"] is True
@@ -415,7 +415,7 @@ def test_auto_apply_switch_checks_hourly_and_turns_off(client, app):
     body = {"application_instructions": []}
     assert client.post("/api/automation/start", headers=H, json=body).json()["queued"]
     settings = client.get("/api/automation/status").json()["settings"]
-    assert settings["enabled"] and settings["discovery_interval_hours"] == 1
+    assert settings["enabled"] and settings["discovery_interval_minutes"] == 10
 
     off = client.post("/api/automation/stop", headers=H)
     assert off.status_code == 200 and "off" in off.json()["message"]

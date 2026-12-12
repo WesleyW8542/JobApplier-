@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Auto-apply now checks for new postings every 10 minutes instead of every hour. The check interval is stored in minutes (at least 10, matching the per-source download cooldown).
+
 - Check hardware-leaning internship titles for software relevance even when they match a title keyword, with a stricter rules fallback, so electrical or hardware roles aren't applied to.
 
 - Add a "Not for me" button to unsent applications: it removes the application, cancels its queued work and dismisses the job so automation won't prepare it again.

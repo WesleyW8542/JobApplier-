@@ -497,7 +497,7 @@ Workday, creating accounts where the site requires one.
 ### Role relevance beyond title keywords
 
 Fresh, eligible internships whose titles miss the user's keywords (for example "Engineering
-Intern") are judged in batches of up to 20 per hourly check. The question is whether the
+Intern") are judged in batches of up to 20 per check (every 10 minutes while auto-apply is on). The question is whether the
 role mainly involves building software and would help a software-engineering résumé.
 
 - The AI request carries only the user's target titles and the postings, which are marked
