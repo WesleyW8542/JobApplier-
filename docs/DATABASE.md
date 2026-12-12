@@ -66,4 +66,5 @@ PostgreSQL 17 (+ pgvector). SQLAlchemy 2 + Alembic (`backend/migrations`).
 ### Columns added for live employer forms
 - `applications`: ats_kind, status_detail, action_reason, form_summary (JSONB of
   label, answer and source) and live_preview_signature.
+- `job_matches`: relevance (relevant/not_relevant) and relevance_reason.
 - `automation_settings`: live_autonomous_approved (default false).

@@ -9,7 +9,7 @@ export default function Page() {
     <>
       <PageHeader
         title="Automation"
-        description="Schedule discovery, matching and draft preparation in the background, with an emergency pause."
+        description="Turn on auto-apply and watch your applications."
       />
       <AutomationWorkspace />
     </>

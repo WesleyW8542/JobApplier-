@@ -66,7 +66,7 @@ def _texts(payload: dict) -> tuple[str, list[str]]:
     return " ".join(" ".join(text).split()), links
 
 
-def _from_message(data: dict, site: str, since: datetime) -> Verification | None:
+def _from_message(data: dict, sites: frozenset[str], since: datetime) -> Verification | None:
     payload = data.get("payload") or {}
     headers = {
         str(h.get("name", "")).casefold(): str(h.get("value", ""))
@@ -74,7 +74,7 @@ def _from_message(data: dict, site: str, since: datetime) -> Verification | None
     }
     _, sender = _address(headers.get("from", ""))
     sender_site = site_of(sender.rsplit("@", 1)[-1]) if "@" in sender else ""
-    if sender_site != site and sender_site not in SENDER_SITES:
+    if sender_site not in sites and sender_site not in SENDER_SITES:
         return None
     try:
         received = int(data.get("internalDate")) / 1000
@@ -85,16 +85,16 @@ def _from_message(data: dict, site: str, since: datetime) -> Verification | None
     text, links = _texts(payload)
     for link in links:
         host = re.match(r"https://([^/:?#]+)", link)
-        if host and site_of(host[1]) == site and _VERIFY_PATH.search(link) and len(link) < 2000:
+        if host and site_of(host[1]) in sites and _VERIFY_PATH.search(link) and len(link) < 2000:
             return Verification(link=link)
     code = _CODE.search(text)
     return Verification(code=code[1]) if code else None
 
 
 def find(
-    db: Session, vault: CredentialVault, user_id: uuid.UUID, site: str, since: datetime
+    db: Session, vault: CredentialVault, user_id: uuid.UUID, sites: frozenset[str], since: datetime
 ) -> Verification | None:
-    """The newest matching verification for ``site`` sent after ``since``, or None."""
+    """The newest matching verification from ``sites`` sent after ``since``, or None."""
     rows = db.scalars(
         select(EmailConnection).where(
             EmailConnection.user_id == user_id,
@@ -118,7 +118,7 @@ def find(
                     if not re.fullmatch(r"[0-9a-zA-Z]{1,64}", mid):
                         continue
                     data = _get(client, f"{GMAIL}/messages/{mid}", token, params={"format": "full"})
-                    found = _from_message(data, site, since)
+                    found = _from_message(data, sites, since)
                     if found is not None:
                         return found
             except (MailFetchError, oauth.OAuthError, VaultUnavailable):

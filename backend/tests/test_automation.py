@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.models.application import Application
 from app.models.automation import TaskRun
+from app.models.matching import JobMatch
 from app.services.ai.base import ProviderKind
 from app.services.automation import queue, service, tasks
 from app.services.automation.schemas import AutomationSettingsIn
@@ -405,3 +406,89 @@ def test_automated_drafts_require_a_verified_posting_in_the_last_day(app, client
             tasks.prepare_draft(ctx_for(app), db, queued)
         assert err.value.retry is False
         assert db.scalar(select(Application)) is None
+
+
+def test_auto_apply_switch_checks_hourly_and_turns_off(client, app):
+    register(client, "switch@example.org")
+    assert client.put("/api/automation/mode", headers=H, json={"mode": "review"}).status_code == 200
+    add(client, "greenhouse")
+    body = {"application_instructions": []}
+    assert client.post("/api/automation/start", headers=H, json=body).json()["queued"]
+    settings = client.get("/api/automation/status").json()["settings"]
+    assert settings["enabled"] and settings["discovery_interval_hours"] == 1
+
+    off = client.post("/api/automation/stop", headers=H)
+    assert off.status_code == 200 and "off" in off.json()["message"]
+    assert not client.get("/api/automation/status").json()["settings"]["enabled"]
+    states = {t["kind"]: t["state"] for t in client.get("/api/automation/tasks").json()}
+    assert states["discover"] == "cancelled"
+
+
+def _outside_keywords(app, client):
+    """A fresh "Data Engineer Intern" that misses the user's only keyword."""
+    from app.models.jobs import Job
+
+    setup_user(client)
+    prefs = {"min_score": 0, "keywords": ["software engineer"]}
+    assert client.put("/api/jobs/preferences", json=prefs, headers=H).status_code == 200
+    enable(client, prepare_drafts=True, drafts_daily_limit=5)
+    uid = user_id(app, "ada@example.com")
+    with app.state.sessionmaker() as db:
+        jobs = {job.title: job for job in db.scalars(select(Job))}
+        for title in ("Software Engineer Intern", "Data Engineer Intern"):
+            jobs[title].posted_at = queue.now() - timedelta(hours=1)
+            jobs[title].posted_date_confidence = "verified"
+        db.commit()
+        return uid, jobs["Data Engineer Intern"].id
+
+
+def _run_match(app, uid):
+    with app.state.sessionmaker() as db:
+        queue.enqueue(db, uid, "match", f"test:{uuid.uuid4()}")
+        db.commit()
+        task = queue.claim(db, 60)
+        return tasks.match(ctx_for(app), db, task)
+
+
+def test_roles_outside_the_keywords_are_judged_by_ai_and_relevant_ones_drafted(app, client):
+    uid, data_job = _outside_keywords(app, client)
+    fakes = _fake_router(
+        app,
+        {
+            ProviderKind.LOCAL: [
+                {"roles": [{"id": "J1", "relevant": True, "reason": "Builds pipelines in Python."}]}
+            ]
+        },
+    )
+    client.put("/api/ai/providers/local", json={"enabled": True, "model": "m"}, headers=H)
+    result = _run_match(app, uid)
+    assert result["relevance_queued"] and result["drafts_queued"] == 1  # the keyword job
+
+    with app.state.sessionmaker() as db:
+        task = db.scalars(select(TaskRun).where(TaskRun.kind == "relevance")).one()
+        out = tasks.judge_relevance(ctx_for(app), db, task)
+        assert out == {"checked": 1, "relevant": 1, "by": "ai", "drafts_queued": 1}
+        m = db.scalar(select(JobMatch).where(JobMatch.job_id == data_job))
+        assert m.relevance == "relevant" and "Python" in m.relevance_reason
+        drafted = {
+            t.payload["job_id"]
+            for t in db.scalars(select(TaskRun).where(TaskRun.kind == "prepare_draft"))
+        }
+        assert str(data_job) in drafted
+    request = fakes[ProviderKind.LOCAL].requests[0]
+    assert "Data Engineer Intern" in request.untrusted_context  # postings are marked untrusted
+    assert "ada@example.com" not in request.instructions + request.untrusted_context
+    # Judged once: the next check has nothing left to ask about.
+    assert not _run_match(app, uid)["relevance_queued"]
+
+
+def test_without_ai_the_rules_judge_relevance(app, client):
+    uid, data_job = _outside_keywords(app, client)
+    assert _run_match(app, uid)["relevance_queued"]
+    with app.state.sessionmaker() as db:
+        task = db.scalars(select(TaskRun).where(TaskRun.kind == "relevance")).one()
+        out = tasks.judge_relevance(ctx_for(app), db, task)
+        assert out["by"] == "rules" and out["checked"] == 1
+        m = db.scalar(select(JobMatch).where(JobMatch.job_id == data_job))
+        assert m.relevance in {"relevant", "not_relevant"}
+        assert m.relevance_reason.startswith("Checked by rules")

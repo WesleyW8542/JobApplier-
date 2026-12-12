@@ -453,8 +453,8 @@ class _SiteAccounts:
         self.saved[host] = "Shared-Passw0rd!"
         return engine.Login("ada@example.com", self.saved[host], new=True)
 
-    def verification(self, site, since):
-        self.lookups.append(site)
+    def verification(self, sites, since):
+        self.lookups.append(sorted(sites))
         return engine.Verification(code=self.code)
 
     def hooks(self):
@@ -487,7 +487,7 @@ def test_employer_site_account_is_created_verified_and_the_form_submitted():
     )  # fmt: skip
     assert result.submitted and "thank you" in result.confirmation.casefold()
     assert accounts.saved == {"careers.examplerobotics.com": "Shared-Passw0rd!"}
-    assert accounts.lookups == ["examplerobotics.com"]  # mail is matched on the employer domain
+    assert accounts.lookups == [["examplerobotics.com"]]  # mail is matched on the employer domain
     assert accounts.active == ["careers.examplerobotics.com"]
     sources = {p.source for p in result.planned}
     assert {"file", "decline", "consent"} <= sources and "missing" not in sources
@@ -546,7 +546,7 @@ def _gmail(sender, html_body, *, when=None):
 
 def test_verification_mail_only_trusts_the_employer_domain():
     since = datetime.now(UTC) - timedelta(minutes=2)
-    site = "examplerobotics.com"
+    site = frozenset({"examplerobotics.com"})
     link = '<a href="https://careers.examplerobotics.com/verify?token=abc">Verify</a>'
     found = verification_mail._from_message(_gmail("Careers <no-reply@examplerobotics.com>", link), site, since)
     assert found.link == "https://careers.examplerobotics.com/verify?token=abc"
@@ -559,3 +559,15 @@ def test_verification_mail_only_trusts_the_employer_domain():
     assert verification_mail._from_message(_gmail("someone@gmail.com", code), site, since) is None
     old = _gmail("no-reply@examplerobotics.com", code, when=since - timedelta(hours=1))
     assert verification_mail._from_message(old, site, since) is None
+
+
+def test_email_first_sites_get_the_code_and_never_fill_the_honeypot():
+    accounts = _SiteAccounts(code="731904")
+    result = engine.run(
+        targets.detect_site("https://careers.exampledevices.com/job/12957"), decide, RESUME,
+        submit=True, live=False, account=accounts.hooks(),
+        replica=engine.replica_html("site_email_first"),
+    )  # fmt: skip
+    assert result.submitted and "thank you" in result.confirmation.casefold()
+    assert accounts.lookups == [["exampledevices.com"]]
+    assert accounts.active == ["careers.exampledevices.com"]

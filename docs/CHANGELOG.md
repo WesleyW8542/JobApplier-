@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Simplify the Automation page around one Auto-apply switch, a two-choice sending mode and the application list. Limits, instructions and the activity log move under More settings.
+
+- Check internships outside the user's title keywords for software relevance (AI first, rules when no AI is available) and apply to the relevant ones.
+
 - Apply on employers' own career sites and live Workday: create accounts with one shared, vault-stored password, finish email verification from Gmail, and fill multi-page forms. Other sites wait for the user's Submit even in Autonomous mode.
 
 - Prepare applications for every eligible role matching the user's title keywords instead of requiring a minimum match score.

@@ -187,10 +187,10 @@ def _account_provider(
                 "JobApplier couldn't open or save this employer's login in your vault."
             ) from exc
 
-    def verification(site: str, since) -> engine.Verification | None:
+    def verification(sites: frozenset[str], since) -> engine.Verification | None:
         if vault is None:
             return None
-        return verification_mail.find(db, vault, user_id, site, since)
+        return verification_mail.find(db, vault, user_id, sites, since)
 
     def signed_in(host: str) -> None:
         _activate_account(db, user_id, host)

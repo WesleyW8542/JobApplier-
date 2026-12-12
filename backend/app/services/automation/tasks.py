@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import exists, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -34,6 +34,7 @@ from app.services.automation import service as automation_service
 from app.services.credentials.vault import CredentialVault
 from app.services.discovery import service as discovery
 from app.services.documents.storage import FileStorage
+from app.services.matching import relevance
 from app.services.matching import service as matching
 from app.services.recruitment import service as recruitment
 from app.services.reports import mailer
@@ -115,8 +116,63 @@ def _recommended(db: Session, user_id: uuid.UUID, *, eligible_only: bool):
             Job.posted_at.between(now - timedelta(hours=24), now),
         )
         if prefs is not None:
-            query = query.where(*discovery.preference_clauses(prefs, now))
+            query = query.where(*discovery.preference_clauses(prefs, now, keywords=False))
+            titles = discovery.keyword_clause(prefs)
+            if titles is not None:
+                # In the user's field: a keyword title, or a role judged relevant to it.
+                query = query.where(or_(titles, JobMatch.relevance == "relevant"))
     return query
+
+
+def _unjudged(db: Session, user_id: uuid.UUID):
+    """Fresh, eligible internships outside the keywords that haven't been judged yet."""
+    prefs = discovery.get_preferences(db, user_id)
+    titles = discovery.keyword_clause(prefs) if prefs is not None else None
+    if titles is None:
+        return None
+    now = queue.now()
+    return (
+        select(JobMatch, Job)
+        .join(Job, Job.id == JobMatch.job_id)
+        .where(
+            JobMatch.user_id == user_id,
+            JobMatch.eligibility_status == "eligible",
+            JobMatch.state != "dismissed",
+            JobMatch.relevance.is_(None),
+            Job.status == "open",
+            discovery.visible_to(user_id),
+            Job.posted_date_confidence == "verified",
+            Job.posted_at.between(now - timedelta(hours=24), now),
+            ~titles,
+            or_(
+                Job.title.op("~*")(relevance.INTERNSHIP),
+                Job.employment_type == "internship",
+                Job.internship_track.is_not(None),
+            ),
+            *discovery.preference_clauses(prefs, now, keywords=False),
+        )
+        .order_by(Job.posted_at.desc(), Job.id)
+        .limit(relevance.BATCH)
+    )
+
+
+def _queue_drafts(db: Session, user_id: uuid.UUID, prefs: AutomationSettings) -> int:
+    room = prefs.drafts_daily_limit - queue.count_today(db, user_id, "prepare_draft")
+    if room <= 0:
+        return 0
+    has_draft = exists().where(
+        Application.user_id == user_id, Application.job_id == JobMatch.job_id
+    )
+    rows = db.scalars(
+        _recommended(db, user_id, eligible_only=True).where(~has_draft).limit(room)
+    ).all()
+    return sum(
+        queue.enqueue(
+            db, user_id, "prepare_draft", f"draft:{user_id}:{m.job_id}",
+            payload={"job_id": str(m.job_id)},
+        )
+        for m in rows
+    )
 
 
 def match(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
@@ -139,29 +195,58 @@ def match(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
                     db, task.user_id, "ai_score", key, payload={"job_id": str(m.job_id)}
                 )
 
+    relevance_queued = False
     if prefs.prepare_drafts:
-        room = prefs.drafts_daily_limit - queue.count_today(db, task.user_id, "prepare_draft")
-        if room > 0:
-            has_draft = exists().where(
-                Application.user_id == task.user_id, Application.job_id == JobMatch.job_id
+        drafts_queued = _queue_drafts(db, task.user_id, prefs)
+        unjudged = _unjudged(db, task.user_id)
+        if unjudged is not None and db.execute(unjudged.limit(1)).first() is not None:
+            # One batch per check: roles outside the keywords get a relevance verdict.
+            relevance_queued = queue.enqueue(
+                db, task.user_id, "relevance", f"relevance:{task.user_id}:{task.id}"
             )
-            rows = db.scalars(
-                _recommended(db, task.user_id, eligible_only=True).where(~has_draft).limit(room)
-            ).all()
-            for m in rows:
-                drafts_queued += queue.enqueue(
-                    db,
-                    task.user_id,
-                    "prepare_draft",
-                    f"draft:{task.user_id}:{m.job_id}",
-                    payload={"job_id": str(m.job_id)},
-                )
     db.commit()
     return {
         "matches_updated": updated,
         "visible_jobs": total,
         "ai_scores_queued": ai_queued,
         "drafts_queued": drafts_queued,
+        "relevance_queued": relevance_queued,
+    }
+
+
+def judge_relevance(ctx: WorkerContext, db: Session, task: TaskRun) -> dict[str, Any]:
+    """Decide whether internships outside the user's keywords would help a software résumé,
+    then queue drafts for the relevant ones. AI first; rules when no AI provider works."""
+    prefs = _check_active(db, task.user_id)
+    query = _unjudged(db, task.user_id)
+    rows = db.execute(query).all() if query is not None else []
+    if not rows:
+        return {"checked": 0, "relevant": 0, "by": "none", "drafts_queued": 0}
+    jobs = [job for _, job in rows]
+    targets = discovery.get_preferences(db, task.user_id).keywords
+    verdicts: dict[int, relevance.Verdict] = {}
+    by = "ai"
+    try:
+        routed = asyncio.run(
+            ctx.ai_router.run(db, task.user_id, relevance.build_request(jobs, targets))
+        )
+        verdicts = relevance.read_output(routed.result.output, jobs)
+    except (NoProviderConfiguredError, AIUnavailableError):
+        by = "rules"
+        verdicts = {index: relevance.by_rules(job) for index, job in enumerate(jobs)}
+    for index, (m, _) in enumerate(rows):
+        verdict = verdicts.get(index)
+        if verdict is not None:
+            m.relevance = "relevant" if verdict.relevant else "not_relevant"
+            m.relevance_reason = verdict.reason
+    db.commit()
+    drafts = _queue_drafts(db, task.user_id, prefs) if prefs.prepare_drafts else 0
+    db.commit()
+    return {
+        "checked": len(verdicts),
+        "relevant": sum(v.relevant for v in verdicts.values()),
+        "by": by,
+        "drafts_queued": drafts,
     }
 
 
@@ -406,6 +491,7 @@ HANDLERS: dict[str, Handler] = {
     "discover": discover,
     "match": match,
     "ai_score": ai_score,
+    "relevance": judge_relevance,
     "prepare_draft": prepare_draft,
     "submit_application": submit_application,
     "daily_report": daily_report,

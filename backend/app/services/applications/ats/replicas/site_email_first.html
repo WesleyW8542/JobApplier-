@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Careers · Example Devices</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 24px auto; }
+  section[hidden] { display: none; }
+  label { display: block; margin-top: 12px; font-weight: 600; }
+  input, select { display: block; margin-top: 4px; padding: 6px; }
+  input[type=checkbox] { display: inline; }
+  .digits input { display: inline-block; width: 2em; margin-right: 4px; }
+  .error { color: #b00020; }
+</style>
+</head>
+<body>
+<!-- A local copy of an email-first careers site (Oracle- and Amazon-style): Apply, email plus
+     terms, a six-box emailed code, then a one-page form. The honeypot must stay empty. -->
+<section id="job">
+  <h1>Co-op, Software Engineer</h1>
+  <p>Join Example Devices for a software engineering co-op.</p>
+  <button type="button" id="apply">Apply now ›</button>
+</section>
+
+<section id="email" hidden>
+  <h2>Log in or create account</h2>
+  <p>Enter your email to get started. Your profile is created automatically.</p>
+  <label for="e-email">Email Address *</label><input id="e-email" type="email" name="primary-email" required>
+  <label for="e-trap">honeypot</label><input id="e-trap" name="honey-pot">
+  <p><input id="e-terms" type="checkbox" required> <label for="e-terms" style="display:inline">I agree with the terms and conditions *</label></p>
+  <p class="error" id="e-error" hidden>Please enter your email and accept the terms.</p>
+  <button type="button" id="e-next">Next</button>
+</section>
+
+<section id="code" hidden>
+  <h2>Confirm your identity</h2>
+  <p>We've sent a code to your email. Enter the code to continue.</p>
+  <div class="digits">
+    <input maxlength="1" aria-label="Digit 1"><input maxlength="1" aria-label="Digit 2">
+    <input maxlength="1" aria-label="Digit 3"><input maxlength="1" aria-label="Digit 4">
+    <input maxlength="1" aria-label="Digit 5"><input maxlength="1" aria-label="Digit 6">
+  </div>
+  <p class="error" id="c-error" hidden>That code isn't right.</p>
+  <button type="button" id="c-verify">Verify</button>
+</section>
+
+<section id="form" hidden>
+  <h2>Application</h2>
+  <label for="f-first">First name *</label><input id="f-first" required>
+  <label for="f-last">Last name *</label><input id="f-last" required>
+  <label for="f-phone">Phone *</label><input id="f-phone" type="tel" required>
+  <label for="f-resume">Resume *</label><input id="f-resume" type="file" required>
+  <p class="error" id="f-error" hidden>Please complete every required field.</p>
+  <button type="button" id="f-submit">Submit</button>
+</section>
+
+<section id="done" hidden><h2>Thank you for your application!</h2></section>
+<section id="blocked" hidden><h2>Request blocked.</h2></section>
+
+<script>
+  const show = (id) => { for (const s of document.querySelectorAll("section")) s.hidden = s.id !== id; };
+  document.getElementById("apply").onclick = () => show("email");
+  document.getElementById("e-next").onclick = () => {
+    if (document.getElementById("e-trap").value) return show("blocked");  // a bot filled the trap
+    const ok = /@/.test(document.getElementById("e-email").value) && document.getElementById("e-terms").checked;
+    document.getElementById("e-error").hidden = ok;
+    if (ok) show("code");
+  };
+  document.getElementById("c-verify").onclick = () => {
+    const code = [...document.querySelectorAll(".digits input")].map((i) => i.value).join("");
+    const ok = code === "731904";
+    document.getElementById("c-error").hidden = ok;
+    if (ok) show("form");
+  };
+  document.getElementById("f-submit").onclick = () => {
+    const ok = ["f-first", "f-last", "f-phone"].every((id) => document.getElementById(id).value.trim()) &&
+      document.getElementById("f-resume").files.length > 0;
+    document.getElementById("f-error").hidden = ok;
+    if (ok) show("done");
+  };
+</script>
+</body>
+</html>

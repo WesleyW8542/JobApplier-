@@ -125,12 +125,14 @@ class Verification:
 @dataclass
 class Accounts:
     """How a run gets employer-site logins. ``login(host)`` returns the saved login for that
-    host, or a new one (``new=True``) to register with. ``verification(site, since)`` looks
-    in the user's mailbox for that site's verification email. ``signed_in(host)`` marks the
-    saved login as working."""
+    host, or a new one (``new=True``) to register with. ``verification(sites, since)`` looks
+    in the user's mailbox for a verification email from any employer domain the run has
+    been on. ``signed_in(host)`` marks the saved login as working."""
 
     login: Callable[[str], Login]
-    verification: Callable[[str, datetime], Verification | None] = lambda site, since: None
+    verification: Callable[[frozenset[str], datetime], Verification | None] = (
+        lambda sites, since: None
+    )
     signed_in: Callable[[str], None] = lambda host: None
 
 
@@ -393,7 +395,8 @@ class Workday(Adapter):
         _check_blockers(page)
         body = page.locator("body").inner_text()
         if _VERIFY_TEXT.search(body) and not _visible(page, self._NEXT):
-            if not getattr(self, "_verified", False) and _verify(page, account, target.host, since):
+            sites = frozenset({site_of(target.host)})
+            if not getattr(self, "_verified", False) and _verify(page, account, sites, since):
                 self._verified = True
                 return self.open(page, target, submit=submit, account=account)
             raise NeedsHuman(
@@ -459,7 +462,9 @@ _FORM_SIZE = r"""() => {
   const els = [...document.querySelectorAll('input, textarea, select')].filter((el) =>
     shown(el) && !el.closest('header, nav, footer') &&
     !['hidden', 'search', 'submit', 'button', 'password', 'image', 'reset'].includes(el.type) &&
-    !/search|keyword|query/i.test((el.name || '') + (el.id || '') + (el.placeholder || '')));
+    el.maxLength !== 1 && el.autocomplete !== 'one-time-code' &&
+    !/search|keyword|query|otp|code/i.test(
+      (el.name || '') + (el.id || '') + (el.placeholder || '')));
   return { fields: els.length, file: els.some((el) => el.type === 'file') };
 }"""
 
@@ -489,12 +494,12 @@ def _fill_all(page: Page, selector: str, value: str) -> int:
     return count
 
 
-def _verify(page: Page, accounts: Accounts, host: str, since: datetime) -> bool:
+def _verify(page: Page, accounts: Accounts, sites: frozenset[str], since: datetime) -> bool:
     """Finish an email verification from the user's mailbox: type the code, or open the
-    link (only links on the employer's own domain are ever returned). Polls ~90 s."""
+    link (only links on the employer's own domains are ever returned). Polls ~90 s."""
     found = None
     for attempt in range(10):
-        found = accounts.verification(site_of(host), since)
+        found = accounts.verification(sites, since)
         if found is not None:
             break
         if attempt < 9:
@@ -502,22 +507,47 @@ def _verify(page: Page, accounts: Accounts, host: str, since: datetime) -> bool:
     if found is None:
         return False
     if found.code:
+        digits = page.locator('input[maxlength="1"]').filter(visible=True)
         box = page.locator(_CODE_FIELDS).filter(visible=True)
-        if not box.count():
+        if digits.count() == len(found.code):  # one box per digit
+            for index, digit in enumerate(found.code):
+                digits.nth(index).fill(digit)
+            box = None
+        elif not box.count():
             box = page.locator("input[type=text], input[type=tel], input:not([type])").filter(
                 visible=True
             )
             if box.count() != 1:
                 return False
-        box.first.fill(found.code)
+        if box is not None:
+            box.first.fill(found.code)
         _click_text(page, _CLICKABLE, r"^\s*(verify|confirm|continue|submit|next)\b")
     elif found.link:
-        host_ok = urlsplit(found.link).hostname or ""
-        if site_of(host_ok) != site_of(host):
+        if site_of(urlsplit(found.link).hostname or "") not in sites:
             return False
         page.goto(found.link, wait_until="domcontentloaded")
     _settle(page)
     return True
+
+
+_LOGIN_WORDS = re.compile(
+    r"(?:log|sign) ?in|create (?:an |your )?account|authenticat|(?:use|using|enter) your e-?mail|"
+    r"get started|candidate (?:home|profile)",
+    re.IGNORECASE,
+)
+# Fields meant to catch bots ("honeypot", "leave this blank"): never filled.
+_TRAP = re.compile(r"honey ?pot|leave (?:this )?(?:field )?(?:blank|empty)|do not fill", re.I)
+
+
+def _email_first(page: Page) -> bool:
+    """A sign-in page that asks for the email first and the password (or a code) after."""
+    if _has_form(page):
+        return False
+    email = page.locator(
+        "input[type=email], input[autocomplete=email], input[autocomplete=username], "
+        "input[name*=email i], input[id*=email i]"
+    ).filter(visible=True)
+    return email.count() >= 1 and bool(_LOGIN_WORDS.search(page.locator("body").inner_text()))
 
 
 class Site(Adapter):
@@ -533,17 +563,17 @@ class Site(Adapter):
     )
     _APPLY = (
         r"^\s*(apply( now| online| today)?|apply for (this|the) (job|position|role)|"
-        r"(start|begin)( your)? application|(sign|log) ?in to apply|i'?m interested)\s*$"
+        r"(start|begin)( your)? application|(sign|log) ?in to apply|i'?m interested)"
+        r"\s*[›»>→]?\s*$"
     )
     _NEXT = r"^\s*(next|continue|save (and|&) continue|next step|proceed)\s*(>|›|→)?\s*$"
 
     def open(self, page, target, *, submit, account):
-        page.goto(target.apply_url, wait_until="domcontentloaded")
-        _settle(page)
-        signed_in = False
-        for _ in range(5):
+        self._go(page, target.apply_url)  # postings often redirect to another employer domain
+        signed_in = applied = False
+        for _ in range(6):
             _check_blockers(page)
-            if _visible(page, "input[type=password]"):
+            if _visible(page, "input[type=password]") or (applied and _email_first(page)):
                 if signed_in:
                     raise NeedsHuman(
                         "sign_in",
@@ -554,12 +584,13 @@ class Site(Adapter):
                 page = self._account(page, target, account)
                 signed_in = True
                 if not _has_form(page):
-                    page.goto(target.apply_url, wait_until="domcontentloaded")
-                    _settle(page)
+                    self._go(page, target.apply_url)
+                    applied = False
                 continue
             if _has_form(page):
                 return page
             following = self._apply(page)
+            applied = True
             if following is None:
                 raise EngineError(
                     "Couldn't find an Apply button or application form on the employer's page. "
@@ -567,6 +598,14 @@ class Site(Adapter):
                 )
             page = following
         raise EngineError("The employer's site kept changing pages. Open it and apply there.")
+
+    def _go(self, page: Page, url: str) -> None:
+        self.scope.following = True
+        try:
+            page.goto(url, wait_until="domcontentloaded")
+        finally:
+            self.scope.following = False
+        _settle(page)
 
     def _apply(self, page: Page) -> Page | None:
         button = (
@@ -604,7 +643,14 @@ class Site(Adapter):
             )
         since = utcnow()
         login = account.login(host)
-        if login.new and _click_text(
+        if not _visible(page, "input[type=password]"):
+            self._email_step(page, login)  # "enter your email to sign in or create one"
+            _check_blockers(page)
+        if not _visible(page, "input[type=password]"):
+            pass  # no password on this site: a code by email, or straight to the form
+        elif login.new and page.locator("input[type=password]").filter(visible=True).count() > 1:
+            self._register(page, login)  # the email step led to "create your account"
+        elif login.new and _click_text(
             page, _CLICKABLE, r"^\s*(create (an |new )?account|sign ?up|register|new user|join)"
         ):
             _settle(page)
@@ -619,7 +665,7 @@ class Site(Adapter):
         _check_blockers(page)
         body = page.locator("body").inner_text()
         if _VERIFY_TEXT.search(body) and not _has_form(page):
-            verified = _verify(page, account, host, since)
+            verified = _verify(page, account, frozenset(self.scope.sites), since)
             still = _VERIFY_TEXT.search(page.locator("body").inner_text()) and not _has_form(page)
             if not verified or (still and not _visible(page, "input[type=password]")):
                 raise NeedsHuman(
@@ -640,23 +686,37 @@ class Site(Adapter):
         account.signed_in(host)
         return page
 
+    def _email_step(self, page: Page, login: Login) -> None:
+        _fill_all(page, _LOGIN_FIELDS, login.username)
+        self._fill_extra(page)
+        if not _click_text(
+            page, _CLICKABLE, r"^\s*(continue|next|submit|sign ?in|log ?in|get started)\b"
+        ):
+            raise EngineError("Couldn't find the employer's continue button after the email.")
+        _settle(page)
+
+    def _fill_extra(self, page: Page) -> None:
+        """Other fields on an account page (names, required terms boxes) from the plan."""
+        if self.decide is None:
+            return
+        questions = [
+            q for q in form.read_questions(page)
+            if not re.search(r"user ?name|e-?mail|password|log ?in", q.label, re.I)
+        ]
+        planned = self.decide(questions)
+        form.fill(page, planned, None)
+        if any(p.missing and p.question.required for p in planned):
+            raise NeedsHuman(
+                "sign_in",
+                "The employer's account page asks for something JobApplier can't fill. "
+                "Create the account on the site with the shared password from Accounts.",
+                page.screenshot(full_page=True),
+            )
+
     def _register(self, page: Page, login: Login) -> None:
         _fill_all(page, _LOGIN_FIELDS, login.username)
         _fill_all(page, "input[type=password]", login.password)
-        if self.decide is not None:
-            questions = [
-                q for q in form.read_questions(page)
-                if not re.search(r"user ?name|e-?mail|password|log ?in", q.label, re.I)
-            ]
-            planned = self.decide(questions)
-            form.fill(page, planned, None)
-            if any(p.missing and p.question.required for p in planned):
-                raise NeedsHuman(
-                    "sign_in",
-                    "The employer's account form asks for something JobApplier can't fill. "
-                    "Create the account on the site with the shared password from Accounts.",
-                    page.screenshot(full_page=True),
-                )
+        self._fill_extra(page)
         if not _click_text(
             page, _CLICKABLE, r"^\s*(create( an| my)? account|sign ?up|register|continue|submit)"
         ):
@@ -669,7 +729,9 @@ class Site(Adapter):
             _click_text(page, _CLICKABLE, r"^\s*(next|continue)\b")
             _settle(page)
         _fill_all(page, "input[type=password]", login.password)
-        if not _click_text(page, _CLICKABLE, r"^\s*(sign ?in|log ?in|continue|submit|next)\b"):
+        if not _click_text(
+            page, _CLICKABLE, r"^\s*(sign ?in|log ?in|continue|submit|next|create( an)? account)\b"
+        ):
             raise EngineError("Couldn't find the employer's sign-in button.")
         _settle(page)
 
@@ -721,6 +783,11 @@ def run(
     """Open the form, fill what the plan allows and, when ``submit`` is set and nothing
     required is missing, submit it and wait for the confirmation."""
     adapter = ADAPTERS[target.kind]()
+    plan = decide
+
+    def decide(questions: list[Question]) -> list[Planned]:
+        return plan([q for q in questions if not _TRAP.search(f"{q.label} {q.name}")])
+
     adapter.decide, adapter.live = decide, live
     adapter.scope = scope = _Scope(target)
     account = _accounts(account)

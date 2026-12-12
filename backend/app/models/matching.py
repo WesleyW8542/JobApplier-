@@ -31,5 +31,9 @@ class JobMatch(UUIDPrimaryKey, UserOwned, Timestamps, Base):
     ai_model: Mapped[str | None] = mapped_column(String(100))
     ai_inputs_hash: Mapped[str | None] = mapped_column(String(64))
     ai_scored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # For roles outside the user's title keywords: would this internship help a software
+    # résumé? relevant | not_relevant, judged by AI (or rules when no AI is available).
+    relevance: Mapped[str | None] = mapped_column(String(16))
+    relevance_reason: Mapped[str | None] = mapped_column(String(300))
     score: Mapped[int] = mapped_column(Integer)  # what the UI shows: blended when AI scored
     state: Mapped[str] = mapped_column(String(20), default="new")  # new | saved | dismissed

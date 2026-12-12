@@ -492,3 +492,17 @@ Workday, creating accounts where the site requires one.
   needed instead of being retried, to avoid duplicate applications.
 - Applications are prepared for every eligible role matching the user's title keywords.
   The match score only orders the queue; without keywords the score threshold applies.
+
+
+### Role relevance beyond title keywords
+
+Fresh, eligible internships whose titles miss the user's keywords (for example "Engineering
+Intern") are judged in batches of up to 20 per hourly check. The question is whether the
+role mainly involves building software and would help a software-engineering résumé.
+
+- The AI request carries only the user's target titles and the postings, which are marked
+  as untrusted. It never includes the user's name, contact details or profile.
+- Without a working AI provider, a rules check decides instead: three or more concrete
+  programming signals in the posting, and no clearly non-software title.
+- Verdicts are stored on the match (`relevance`, `relevance_reason`), and each role is
+  judged once. Relevant roles count as "in the user's field" for drafting.

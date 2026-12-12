@@ -400,10 +400,17 @@ class JobFilters:
     offset: int = 0
 
 
-def preference_clauses(prefs: JobPreferences, now: datetime) -> list:
+def keyword_clause(prefs: JobPreferences):
+    """Titles containing any of the user's keywords, or None when they set none."""
+    if not prefs.keywords:
+        return None
+    return or_(*[Job.title.ilike(_like(k), escape="\\") for k in prefs.keywords])
+
+
+def preference_clauses(prefs: JobPreferences, now: datetime, *, keywords: bool = True) -> list:
     clauses = []
-    if prefs.keywords:
-        clauses.append(or_(*[Job.title.ilike(_like(k), escape="\\") for k in prefs.keywords]))
+    if keywords and prefs.keywords:
+        clauses.append(keyword_clause(prefs))
     for k in prefs.exclude_keywords:
         clauses.append(~Job.title.ilike(_like(k), escape="\\"))
     if prefs.locations:

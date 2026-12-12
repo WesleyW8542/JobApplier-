@@ -89,6 +89,15 @@ def save_instructions(body: ApplicationInstructionsIn, ctx: AuthDep, db: DbDep) 
     service.save_instructions(db, ctx.user.id, body.application_instructions)
 
 
+@router.post("/stop", response_model=RunNowOut)
+def stop_applying(ctx: AuthDep, db: DbDep) -> RunNowOut:
+    service.stop_applying(db, ctx.user.id)
+    return RunNowOut(
+        queued=False,
+        message="Auto-apply is off. Submissions you already approved still go through.",
+    )
+
+
 @router.post("/start", response_model=RunNowOut)
 def start_applying(
     body: ApplicationInstructionsIn, ctx: AuthDep, db: DbDep, settings: SettingsDep
@@ -106,7 +115,7 @@ def start_applying(
     except service.ModeNotAllowed as exc:
         raise HTTPException(409, str(exc)) from exc
     message = (
-        "Started. The worker will check your followed sources and prepare eligible drafts."
+        "Auto-apply is on. It checks your sources now and then every hour."
         if queued
         else "Instructions saved. Discovery was already queued this minute."
     )

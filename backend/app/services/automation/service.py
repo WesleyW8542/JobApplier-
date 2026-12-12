@@ -150,8 +150,18 @@ def start_applying(
     prefs.application_instructions = instructions
     prefs.enabled = True
     prefs.prepare_drafts = True
+    prefs.discovery_interval_hours = 1  # auto-apply checks for new postings every hour
     prefs.next_discovery_at = queue.now() + timedelta(hours=prefs.discovery_interval_hours)
     return run_now(db, user_id)
+
+
+def stop_applying(db: Session, user_id: uuid.UUID) -> int:
+    """Turn auto-apply off: no more scheduled checks, queued drafts cancelled. Submissions
+    the user already approved still run. Returns how many queued tasks were cancelled."""
+    prefs = get_settings(db, user_id, lock=True)
+    prefs.enabled = False
+    db.commit()
+    return queue.cancel_queued(db, user_id)
 
 
 def tick(db: Session, at: datetime | None = None) -> int:
